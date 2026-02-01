@@ -1,0 +1,35 @@
+[project]
+name = "agio-publish"
+version = "0.0.1"
+description = ""
+authors = [
+    { name = "paul", email = "" }
+]
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.11"
+
+dependencies = []
+
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.package-data]
+"agio_publish" = [
+    "__agio__.yml",
+    "resources/**",
+    "package_settings/*.yml",
+    "package_settings/*.yaml",
+]
+
+[build-system]
+requires = ["uv", "wheel", "setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]

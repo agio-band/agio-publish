@@ -1,0 +1,40 @@
+name: agio_publish
+label: agio Publish
+description: |
+  agio Publish package
+icon: ""
+tags:
+  - publish
+
+urls:
+  source_url: ""
+  home_page: ""
+  documentation: ""
+  bug_tracker: ""
+
+required_packages: [
+  "agio_pipe>=0.0.12"
+]
+
+
+chips:
+  - name: Publish Steps
+    implementations:
+      - module:
+          - chips/publish_steps/*.py
+
+plugins:
+  - label: Agio Publish Engine
+    implementations:
+      - module: plugins/publish/publish_engine.py
+
+#settings:
+#  local:
+#    layout: package_settings/local_layout.yml
+#    model: package_settings.local_settings.PluginLocalSettings
+#  workspace:
+#    layout: package_settings/workspace_layout.yml
+#    model: package_settings.workspace_settings.PluginWorkspaceSettings
+
+#callbacks:
+#  - callbacks/my_callbacks.py
