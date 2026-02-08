@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 @chips.register(collection_name='publish_steps')
 class CreateVersions(BaseStepExecutor):
-    name = "set_aligned_next_versions_num"
+    name = "create_versions"
     batch = True
 
     def execute(self, **kwargs) -> None:
@@ -22,6 +22,7 @@ class CreateVersions(BaseStepExecutor):
                 emit('pipe.publish.version_created', {'version': version})
                 created.append(version)
         except Exception:
+            self.logger.error('Failed to create new version. Early created versions in current session will be deleted.')
             for vers in created:
                 vers.delete()
             raise

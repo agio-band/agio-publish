@@ -12,7 +12,7 @@ from agio_pipe.publish.publish_session import PublishSession
 from .block import Block, PublishProcessingError
 from .context import ExecutionContext
 from .step import Step
-from ..chips.publish_steps import edge_step
+from ..chips.publish_steps.common import edge_step
 from ..exceptions import RunnerSuspendedError
 
 logger = logging.getLogger(__name__)
@@ -40,7 +40,8 @@ class Runner:
     def _create_blocks(self) -> dict[str, list[Block]]:
         block_map = defaultdict(list)
         for instance in self.session.iter_instances():
-            for block_data in instance.data['blocks']:
+            instance_config = instance.product.type.get_config()
+            for block_data in instance_config['blocks']:
                 block = Block(**block_data)
                 for i, step in enumerate(block.steps):
                     block_data['steps'][i]['id'] = step.id

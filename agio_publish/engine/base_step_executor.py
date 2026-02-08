@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import logging
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, TYPE_CHECKING
 from uuid import uuid4
+
+from agio.core.chips import chips_hub
 
 if TYPE_CHECKING:
     from .context import ExecutionContext
@@ -26,6 +29,7 @@ class BaseStepExecutor(ABC):
         self.id: str = str(uuid4())
         self.options = options or {}
         self.context: ExecutionContext|None = None
+        self.logger = logging.getLogger(type(self).__name__)
 
     def __str__(self):
         return self.name
@@ -69,16 +73,23 @@ class BaseStepExecutor(ABC):
     
     @classmethod
     def get_by_name(cls, name: str) -> type[BaseStepExecutor]:
-
-        def iter_subclasses(cls_: type[BaseStepExecutor]) -> Iterable[type[BaseStepExecutor]]:
-            for subclass in cls_.__subclasses__():
-                yield subclass
-                yield from iter_subclasses(subclass)
-
-        for sub in iter_subclasses(cls):
-            if sub.name == name:
-                return sub
+        for chip in chips_hub.get_collection('publish_steps'):
+            if chip.name == name:
+                return chip
         raise NameError(f"Step name '{name}' not found")
+        # chip_class = chips_hub.find_chip('publish_steps', name)
+        # if not chip_class:
+        #     raise NameError(f"Step name '{name}' not found")
+        # return chip_class
+        # def iter_subclasses(cls_: type[BaseStepExecutor]) -> Iterable[type[BaseStepExecutor]]:
+        #     for subclass in cls_.__subclasses__():
+        #         yield subclass
+        #         yield from iter_subclasses(subclass)
+        #
+        # for sub in iter_subclasses(cls):
+        #     if sub.name == name:
+        #         return sub
+        # raise NameError(f"Step name '{name}' not found")
 
     def get_depend_steps(self) -> list[DependOutputStep]:
         dep = self.options.get("depends_on")

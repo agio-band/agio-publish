@@ -9,6 +9,6 @@ class CollectUserInfoStep(BaseStepExecutor):
     batch = True
 
     def execute(self, **kwargs) -> None:
-        self.context.set_session_data('user', collect_user_info)
+        self.context.set_session_data('user', collect_user_info())
 
 

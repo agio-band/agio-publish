@@ -20,3 +20,11 @@ class SessionNotFoundError(PublishProcessingError):
 
 class RunnerSuspendedError(PublishProcessingError):
     pass
+
+
+class StepInputValueError(PublishProcessingError):
+    pass
+
+class ValidationError(PublishProcessingError):
+    pass
+

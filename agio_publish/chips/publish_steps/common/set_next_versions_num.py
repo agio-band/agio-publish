@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 class CreateNextVersionsStep(BaseStepExecutor):
     name = "set_next_versions_num"
     batch = True
+    strict = True
 
     def execute(self, **kwargs) -> None:
         align = self.settings.get('agio_pipe.align_product_versions', False)

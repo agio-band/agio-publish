@@ -20,8 +20,11 @@ required_packages: [
 chips:
   - name: Publish Steps
     implementations:
-      - module:
-          - chips/publish_steps/*.py
+      - module: chips/publish_steps/common/*.py
+      - module: chips/publish_steps/standalone/*.py
+        apps:
+          - standalone
+
 
 plugins:
   - label: Agio Publish Engine
