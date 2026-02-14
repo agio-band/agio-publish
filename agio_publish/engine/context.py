@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from agio.core.events import emit
+from agio_pipe.entities.version import AVersion
 from agio_pipe.publish.instance import PublishInstance
 from agio_pipe.publish.publish_session import PublishSession as Session
 from .block import Block
@@ -18,12 +19,14 @@ class ExecutionContext:
     def __init__(
         self, 
         session: Session,
+        blocks_map: dict[str, list[Block]]
     ):
         self._session = session
+        self._blocks_map = blocks_map
         self._instances = None
         self._step = None
         self._block = None
-        self.load()
+        self.session.data.setdefault('publish_state', defaultdict(dict))
 
     def __str__(self):
         return f"B:{self._block.name}/s:{self._step.name}"
@@ -95,7 +98,7 @@ class ExecutionContext:
     @property
     def current_instance_data(self) -> dict:
         """Read/Write access to current instance data (single instance only)."""
-        return self.current_instance.data
+        return {k: v for k, v in self.current_instance.data.items() if not k.startswith('_')}
 
     def set_instance_data(self, key: str, value: Any) -> None:
         """Set data for current instance (single instance only)."""
@@ -112,7 +115,7 @@ class ExecutionContext:
         return self.current_instance.data.get(key, default)
 
     def get_instances_data(self, key: str, default = None) -> Any:
-        return [inst.data.get(key, default) for inst in self._instances]
+        return {inst: inst.data.get(key, default) for inst in self._instances}
 
     def set_session_data(self, key: str, value: Any) -> None:
         """Set global session context data."""
@@ -129,51 +132,62 @@ class ExecutionContext:
 
     # paths
 
-    def get_evaluation_root(self):
-        return self.session.tempdir / f"{self.current_step.order}-{self.current_step.id}"
-
-    def get_step_output(self, instance_name: str, step_name: str) -> Any:
-        target_inst = self._session.get_instance_by_name(instance_name)
-        if not target_inst:
-             raise ValueError(f"Instance '{instance_name}' not found")
-        return '/path' # TODO
-        # We need to find the block for this step in the target instance
-        target_blocks = self._blocks_map.get(target_inst.id, [])
-        found_block = step = None
-        for b in target_blocks:
-            s = b.find_step(step_name)
-            if s:
-                found_block, step = b, s
+    def set_instance_outputs(self, output_data: list[str|Path], append: bool = False):
+        if self.current_step.is_batch:
+            raise Exception('Batch step cant add output data')
+        save_data = []
+        for path in output_data:
+            path = Path(path)
+            if path.is_absolute():
+                if not path.is_relative_to(self.session.tempdir):
+                    raise ValueError('Output path bust be contain inside session tempdir')
+            elif not self.session.tempdir.joinpath(path).is_file():
+                raise OSError(f'File not exists or is not a file {path}')
+            save_data.append(path)
+        output_list = self.current_instance.get_value('_outputs', [])
+        for item in output_list:
+            if item['step_id'] == self.current_step.id:
+                if append:
+                    item['data'].extend(save_data)
+                else:
+                    item['data'] = save_data
                 break
-        
-        if not found_block:
-             raise ValueError(f"Step '{step_name}' not found in instance '{instance_name}' blocks")
-        status = self.get_step_status(step)
-        key = f"{target_inst.name}:{found_block.name}:{step_name}"
-        if status != StepStatus.SUCCESS:
-             raise DependencyError(f"Dependency '{key}' is not ready (status={status})")
-        
-        return self.step_state[step.key].get('steps_output')
+        else:
+            output_list.append({
+                'step_name': self.current_step.name,
+                'step_id': self.current_step.id,
+                'data': save_data
+            })
+        self.current_instance.set_value('_outputs', output_list)
 
-    def set_step_output(self, data: Any):
-        """Save output for current step(s)."""
-        self.step_state[self.current_step.key]['steps_output'] = data
+    def get_instance_outputs(self, instance: PublishInstance = None, step: Step = None) -> list[str]|None:
+        instance = instance or self.current_instance
+        for inst in self._instances:
+            if inst.id == instance.id:
+                output_list = inst.get_value('_outputs', [])
+                for item in reversed(output_list):
+                    if step:
+                        if item['step_id'] == step.id:
+                            return [self.session.tempdir / path for path in item['data']]
+                    else:
+                        return [self.session.tempdir / path for path in item['data']]
+        return None
 
-    @property
-    def output_dir(self) -> Path:
-        if self._step.is_batch:
-             raise NotImplementedError("output_dir property not supported for batch context.")
-        return self.get_output_dir(self.current_instance)
-
-    def get_output_dir(self, instance: PublishInstance) -> Path:
-        path = self._get_step_path(instance, self.current_block, self.current_step) / "output"
-        if not path.exists():
-            path.mkdir(parents=True, exist_ok=True)
-        return path
-
-    def _get_step_path(self, instance: PublishInstance, block: Block, step: Step) -> Path:
-        root = Path(self._session.get_session_dir())
-        return root / instance.id / step.name
+    # @property
+    # def output_dir(self) -> Path:
+    #     if self._step.is_batch:
+    #          raise NotImplementedError("output_dir property not supported for batch context.")
+    #     return self.get_output_dir(self.current_instance)
+    #
+    # def get_output_dir(self, instance: PublishInstance) -> Path:
+    #     path = self._get_step_path(instance, self.current_block, self.current_step) / "output"
+    #     if not path.exists():
+    #         path.mkdir(parents=True, exist_ok=True)
+    #     return path
+    #
+    # def _get_step_path(self, instance: PublishInstance, block: Block, step: Step) -> Path:
+    #     root = Path(self._session.get_session_dir())
+    #     return root / instance.id / step.name
 
     # state
 
@@ -218,6 +232,3 @@ class ExecutionContext:
     def dump(self):
         return self.session.dump()
 
-    def load(self):
-        """Restore state from session dump."""
-        self.session.data.setdefault('publish_state', defaultdict(dict))

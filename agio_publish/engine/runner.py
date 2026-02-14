@@ -28,8 +28,8 @@ ConstraintGraph: TypeAlias = dict[str, list[str]]
 class Runner:
     def __init__(self, session: PublishSession) -> None:
         self.session = session
-        self.ctx = ExecutionContext(self.session)
         self._blocks_map = self._create_blocks()
+        self.ctx = ExecutionContext(self.session, self._blocks_map)
 
     def __str__(self):
         return str(self.session)
@@ -227,7 +227,8 @@ class Runner:
         raise NameError(f"Step '{step_name}' not found in block '{block_name}'")
 
     def run(self, dry_run: bool = False, reset: bool =False, **kwargs) -> None:
-
+        # print('⭐️ TEMP PATH', self.session.tempdir)
+        # print('⭐️ DATA PATH', self.session.dump_file)
         plan = self.build_execution_plan()
         if dry_run:
             self._print_execution_plan(plan, self.ctx)

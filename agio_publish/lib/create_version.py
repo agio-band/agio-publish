@@ -17,11 +17,11 @@ def create_product_version(instance: PublishInstance) -> AVersion:
                 version=instance.version,
             )
             files = []
-            for file in instance.get_value('published_files'):
+            for file in instance.get_value('product_outputs'):
                 file: PublishedFileFull
                 published_file = APublishedFile.create(
                     version_id=version.id,
-                    path=file.relative_path,
+                    path=file.publish_path,
                 )
                 published_file_data = {
                     **published_file.to_dict(),

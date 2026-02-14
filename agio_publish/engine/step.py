@@ -30,6 +30,8 @@ class Step:
         self.id = id or str(uuid.uuid4())
         self.status = status
         self.order = order
+        if not isinstance(options, dict|None):
+            raise TypeError('options must be a dict')
 
     def __str__(self):
         return self.name

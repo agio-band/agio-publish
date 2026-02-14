@@ -21,8 +21,8 @@ class DependOutputStep:
 
 class BaseStepExecutor(ABC):
     name: str = None
-    batch: bool = False
-    strict: bool = True
+    batch: bool = None
+    strict: bool = None
     is_auto_step: bool = False
 
     def __init__(self, options: dict | None = None) -> None:
@@ -41,20 +41,24 @@ class BaseStepExecutor(ABC):
         self.context = context
         return self.execute(**kwargs)
 
-    def get_inputs(self) -> list[str|Path]:
-        pass
 
     @property
     def settings(self):
         return self.context.session.settings
 
+    def _get_generic_path(self):
+        if self.is_batch:
+            return self.context.session.tempdir/f"step-{self.context.current_step.order}-{self.id}"
+        else:
+            return self.context.session.tempdir/f"inst-{self.context.current_instance.id}"/f"step-{self.context.current_step.order}-{self.id}"
+
     @property
     def tempdir(self):
-        return
+        return self._get_generic_path() / 'temp'
 
     @property
     def output_dir(self):
-        return
+        return self._get_generic_path() / 'output'
 
     @abstractmethod
     def execute(self, **kwargs) -> None:
@@ -67,29 +71,31 @@ class BaseStepExecutor(ABC):
     def is_batch(self):
         return self.options.get("batch", self.batch)
 
-    @property
-    def is_strict(self):
-        return self.options.get("strict", self.strict)
-    
     @classmethod
     def get_by_name(cls, name: str) -> type[BaseStepExecutor]:
         for chip in chips_hub.get_collection('publish_steps'):
             if chip.name == name:
                 return chip
         raise NameError(f"Step name '{name}' not found")
-        # chip_class = chips_hub.find_chip('publish_steps', name)
-        # if not chip_class:
-        #     raise NameError(f"Step name '{name}' not found")
-        # return chip_class
-        # def iter_subclasses(cls_: type[BaseStepExecutor]) -> Iterable[type[BaseStepExecutor]]:
-        #     for subclass in cls_.__subclasses__():
-        #         yield subclass
-        #         yield from iter_subclasses(subclass)
-        #
-        # for sub in iter_subclasses(cls):
-        #     if sub.name == name:
-        #         return sub
-        # raise NameError(f"Step name '{name}' not found")
+
+    def get_context_value(self, key: str, default=None) -> Any:
+        return self.context.get_step_value(self.context.current_step, key, default)
+
+    def set_context_value(self, key: str, value: Any) -> None:
+        self.context.set_step_value(self.context.current_step, **{key: value})
+
+    def map_instances_by_tasks(self):
+        task_map = defaultdict(list)
+        for inst in self.context.session.iter_instances():
+            task_map[inst.task].append(inst)
+        return task_map
+
+
+class SingleStepBase(BaseStepExecutor):
+    is_batch: bool = False
+
+    def get_inputs(self) -> list:
+        return self.context.get_instance_outputs(self.context.current_instance)
 
     def get_depend_steps(self) -> list[DependOutputStep]:
         dep = self.options.get("depends_on")
@@ -106,15 +112,19 @@ class BaseStepExecutor(ABC):
                 )
         return dependencies
 
-    def get_context_value(self, key: str, default=None) -> Any:
-        return self.context.get_step_value(self.context.current_step, key, default)
 
-    def set_context_value(self, key: str, value: Any) -> None:
-        self.context.set_step_value(self.context.current_step, **{key: value})
+class BatchStepBase(BaseStepExecutor):
+    is_batch: bool = True
+    strict: bool = False
 
-    def map_instances_by_tasks(self):
-        task_map = defaultdict(list)
-        for inst in self.context.session.iter_instances():
-            task_map[inst.task].append(inst)
-        return task_map
+    def get_inputs(self) -> list:
+        output_list = []
+        for inst in self.context.instances:
+            output = self.context.get_instance_outputs(inst)
+            if output:
+                output_list.append(output)
+        return output_list
 
+    @property
+    def is_strict(self):
+        return self.options.get("strict", self.strict)

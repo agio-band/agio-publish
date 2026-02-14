@@ -25,6 +25,7 @@ class RunnerSuspendedError(PublishProcessingError):
 class StepInputValueError(PublishProcessingError):
     pass
 
+
 class ValidationError(PublishProcessingError):
     pass
 
