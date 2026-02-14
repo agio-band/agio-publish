@@ -1,4 +1,6 @@
+import json
 import logging
+from pathlib import Path
 
 from agio.core import chips
 from agio_publish.engine.base_step_executor import BaseStepExecutor
@@ -14,13 +16,12 @@ class ValidateWorkfileStep(BaseStepExecutor):
     def execute(self, **kwargs) -> None:
         """
         Validate workfile before export
-        - is single only path
+        - is valid JSON file
         - is saved (for DCC)
         """
-        src = self.context.current_instance.sources
-        if len(src) != 1:
-            raise PublishProcessingError('Multiple sources for workfile')
-        logger.info(f'Workfile to export: {src[0]}')
-
-
-
+        src = self.context.current_instance.sources[0]
+        try:
+            with Path(src).open() as f:
+                json.load(f)
+        except json.JSONDecodeError as e:
+            raise PublishProcessingError('Workfile not readable') from e

@@ -19,12 +19,15 @@ class ValidateSourcesStep(BaseStepExecutor):
         if fixed_count := self.options.get("exact_count"):
             if len(src) != fixed_count:
                 raise ex.ValidationError(f"Expected {fixed_count} items, got {len(src)}")
-        if min_count := self.options.get("minimum_count") is not None:
+        if min_count := self.options.get("min_count") is not None:
             if len(src) < min_count:
                 raise ex.ValidationError(f"Expected at least {min_count} items, got {len(src)}")
-        if max_count := self.options.get("maximum_count") is not None:
+        if max_count := self.options.get("max_count") is not None:
             if len(src) > max_count:
                 raise ex.ValidationError(f"Expected at most {max_count} items, got {len(src)}")
+        for item in src:
+            if not item.strip():
+                raise ex.ValidationError(f"Source item {item!r} is empty")
 
 
 
