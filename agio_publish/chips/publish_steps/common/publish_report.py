@@ -7,7 +7,6 @@ from agio_publish.engine.base_step_executor import BatchStepBase
 @chips.register(collection_name='publish_steps')
 class PublishReportStep(BatchStepBase):
     name = "report"
-    batch = True
 
     def execute(self, **kwargs) -> None:
         self.logger.info("Executing report step...")

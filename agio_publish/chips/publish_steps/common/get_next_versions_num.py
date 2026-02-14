@@ -8,8 +8,8 @@ logger = logging.getLogger(__name__)
 
 
 @chips.register(collection_name='publish_steps')
-class CreateNextVersionsStep(BatchStepBase):
-    name = "set_next_versions_num"
+class GetNextVersionsStep(BatchStepBase):
+    name = "get_next_versions_num"
     strict = True
 
     def execute(self, **kwargs) -> None:

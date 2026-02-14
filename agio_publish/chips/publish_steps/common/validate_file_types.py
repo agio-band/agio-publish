@@ -1,14 +1,14 @@
 import logging
 
 from agio.core import chips
-from agio_publish.engine.base_step_executor import BaseStepExecutor
+from agio_publish.engine.base_step_executor import SingleStepBase
 from agio_publish import exceptions as ex
 
 
 logger = logging.getLogger(__name__)
 
 @chips.register(collection_name='publish_steps')
-class ValidateFileTypesStep(BaseStepExecutor):
+class ValidateFileTypesStep(SingleStepBase):
     name = "validate_file_types"
 
     def execute(self, **kwargs) -> None:
