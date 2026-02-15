@@ -8,6 +8,10 @@ class CollectUserInfoStep(BatchStepBase):
     name = "collect_user_info"
 
     def execute(self, **kwargs) -> None:
-        self.context.set_session_data('user', collect_user_info())
+        allowed_fields = {"id" , "email", "firstName", "lastName"}
+        self.context.set_session_data(
+            'user',
+            {k: v for k, v in collect_user_info().items() if k in allowed_fields}
+        )
 
 
