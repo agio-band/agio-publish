@@ -29,3 +29,6 @@ class StepInputValueError(PublishProcessingError):
 class ValidationError(PublishProcessingError):
     pass
 
+
+class SkipStepException(PublishProcessingError):
+    pass
