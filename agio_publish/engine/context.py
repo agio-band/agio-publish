@@ -69,6 +69,10 @@ class ExecutionContext:
         return self._session
 
     @property
+    def settings(self):
+        return self.session.settings
+
+    @property
     def current_block(self) -> Block:
         return self._block
 
@@ -173,21 +177,18 @@ class ExecutionContext:
                         return [self.session.tempdir / path for path in item['data']]
         return None
 
-    # @property
-    # def output_dir(self) -> Path:
-    #     if self._step.is_batch:
-    #          raise NotImplementedError("output_dir property not supported for batch context.")
-    #     return self.get_output_dir(self.current_instance)
-    #
-    # def get_output_dir(self, instance: PublishInstance) -> Path:
-    #     path = self._get_step_path(instance, self.current_block, self.current_step) / "output"
-    #     if not path.exists():
-    #         path.mkdir(parents=True, exist_ok=True)
-    #     return path
-    #
-    # def _get_step_path(self, instance: PublishInstance, block: Block, step: Step) -> Path:
-    #     root = Path(self._session.get_session_dir())
-    #     return root / instance.id / step.name
+    def get_instance_result(self, instance: PublishInstance = None) -> AVersion:
+        instance = instance or self.current_instance
+        return instance.get_results()
+
+    def collect_results(self) -> list[dict]:
+        result = []
+        for inst in self.instances:
+            result.append({
+                'instance': inst,
+                **inst.get_results()
+            })
+        return result
 
     # state
 
