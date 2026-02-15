@@ -18,6 +18,7 @@ class StartBlockStep(BatchStepBase):
         if (kwargs.get('pause_before_block') == self.context.current_block.name
                 and not self.get_context_value('is_suspended', False)):
             self.set_context_value('is_suspended', True)
+            self.logger.info(f'Session suspended. ID: {self.context.session.id}')
             raise RunnerSuspendedError
 
 
@@ -35,4 +36,5 @@ class EndBlockStep(BatchStepBase):
         if (kwargs.get('pause_after_block') == self.context.current_block.name
                 and not self.get_context_value('is_suspended', False)):
             self.set_context_value('is_suspended', True)
+            self.logger.info(f'Session suspended. ID: {self.context.session.id}')
             raise RunnerSuspendedError
