@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import logging
 from typing import TYPE_CHECKING
 from weakref import ref
-
+from agio.tools import app
 from .step import Step
-from ..exceptions import PublishProcessingError
+from ..exceptions import PublishProcessingError, SkipStepException
 
 if TYPE_CHECKING:
     from agio_pipe.publish.instance import PublishInstance
 
+logger = logging.getLogger(__name__)
 
 
 class Block:
@@ -17,8 +19,14 @@ class Block:
         self._instance = None
         if instance:
             self.set_instance(instance)
-
-        self.steps = [self._value_to_step(s) for s in steps]
+        self.steps = []
+        for s in steps:
+            try:
+                self.add_step(self._value_to_step(s))
+            except SkipStepException:
+                logger.info(f"Skipping {s['name']}")
+                continue
+        # self.steps = [self._value_to_step(s) for s in steps]
         if not self.steps:
             raise PublishProcessingError(f"Empty block {self.name}")
 
@@ -39,6 +47,10 @@ class Block:
         if isinstance(value, Step):
             return value
         elif isinstance(value, dict):
+            app_names, app_groups = value.get('app_names'), value.get('app_groups')
+            if app_names or app_groups:
+                if not app.filter_by_name_and_group(app_names, app_groups):
+                    raise SkipStepException
             return Step(**value)  # , block=self)
         else:
             raise TypeError(f"Step {value} is not a Step or dict")
