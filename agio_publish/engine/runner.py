@@ -227,12 +227,11 @@ class Runner:
         raise NameError(f"Step '{step_name}' not found in block '{block_name}'")
 
     def run(self, dry_run: bool = False, reset: bool =False, **kwargs) -> None:
-        # print('⭐️ TEMP PATH', self.session.tempdir)
-        # print('⭐️ DATA PATH', self.session.dump_file)
         plan = self.build_execution_plan()
         if dry_run:
+            self.session.set_dry_run(True)
             self._print_execution_plan(plan, self.ctx)
-            return
+            return None
 
         if reset:
             self.ctx.reset()
@@ -268,12 +267,16 @@ class Runner:
 
     @staticmethod
     def _print_execution_plan(plan: PlanType, context: ExecutionContext = None) -> None:
-        print("\n=== EXECUTION PLAN ===")
+        print()
+        print("=== EXECUTION PLAN ".ljust(80, '='))
         # Implementation similar to prototype
         step_counter = 0
-
+        used_blocks = set()
         for idx, (step, instances, block) in enumerate(plan, start=1):
-
+            if block.name not in used_blocks:
+                print()
+                print(f'=== Start block "{block.name:}" '.ljust(80, '='))
+                used_blocks.add(block.name)
             step_counter += 1
             mode = 'B' if step.is_batch else 'S'
 
@@ -288,6 +291,6 @@ class Runner:
             if context:
                 status = f" [{context.get_step_status(step)}]"
             print(f"#{step.order:03d} [{mode}] {step.name:<25} "
-                  f"[{inst_names:<25}]{status} {dep_info} {step.id}")
-
-        print(f"\n{'=' * 60}")
+                  f"[{inst_names:<25}]{status} {dep_info}")
+        print()
+        print(f"{'=' * 80}")
