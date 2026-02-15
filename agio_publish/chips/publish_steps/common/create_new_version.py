@@ -25,4 +25,4 @@ class CreateVersions(BatchStepBase):
             for vers in created:
                 vers.delete()
             raise
-        self.context.set_instance_data('created_versions', created)
+
