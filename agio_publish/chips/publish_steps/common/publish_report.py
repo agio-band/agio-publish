@@ -10,16 +10,17 @@ class PublishReportStep(BatchStepBase):
 
     def execute(self, **kwargs) -> None:
         self.logger.info("Executing report step...")
-        result = self.context.get_instances_data('created_versions')
-        if not result:
+        results = self.context.collect_results()
+        if not results:
             raise Exception('No outputs')
         # TODO: send report to tracker
         print('='*55)
-        for instance, versions in result.items():
-            instance: PublishInstance
-            print('✅ Instance:', instance.name)
-            for vers in versions:
-                vers: AVersion
-                print(f'  📄 {instance.product.name}/{instance.product.variant} v{vers.version_number}')
+        for res in results:
+            vers = res['new_version']
+            instance = res['instance']
+            print(f'{instance.product.name}/{instance.product.variant} v{vers.version_number}')
+            files = res['published_files']
+            for f in files:
+                print(f'  {f["path"]}')
         print('='*55)
 
