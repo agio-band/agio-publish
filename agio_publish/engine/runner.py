@@ -457,6 +457,26 @@ class Runner:
         if not instance_blocks:
             return plan_items
 
+        # Validate: check for duplicate labels within each instance's block
+        for inst_name, block in instance_blocks.items():
+            label_to_steps = {}  # label -> list of (step_name, step_index)
+            for idx, step in enumerate(block.steps):
+                for lbl in (step.labels or []):
+                    if lbl not in label_to_steps:
+                        label_to_steps[lbl] = []
+                    label_to_steps[lbl].append((step.name, idx))
+            
+            # Check for duplicates
+            for lbl, step_list in label_to_steps.items():
+                if len(step_list) > 1:
+                    from .exceptions import PublishProcessingError
+                    step_info = ", ".join([f"'{name}' (index {idx})" for name, idx in step_list])
+                    raise PublishProcessingError(
+                        f"Duplicate label '{lbl}' found in block '{block_name}' "
+                        f"(instance: {inst_name}). Steps with this label: {step_info}. "
+                        f"Labels must be unique within an instance's block."
+                    )
+
         ref_block = next(iter(instance_blocks.values()))
         all_instances = list(self.session.iter_instances())
 
