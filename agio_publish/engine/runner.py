@@ -279,7 +279,6 @@ class Runner:
                 used_blocks.add(block.name)
             step_counter += 1
             mode = 'B' if step.is_batch else 'S'
-
             dep_info = ""
             deps = step.get_dependencies()
             if deps:

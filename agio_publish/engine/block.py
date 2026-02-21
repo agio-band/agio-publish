@@ -47,7 +47,7 @@ class Block:
         if isinstance(value, Step):
             return value
         elif isinstance(value, dict):
-            app_names, app_groups = value.get('app_names'), value.get('app_groups')
+            app_names, app_groups = value.pop('app_names', None), value.pop('app_groups', None)
             if app_names or app_groups:
                 if not app.filter_by_name_and_group(app_names, app_groups):
                     raise SkipStepException
@@ -58,7 +58,7 @@ class Block:
     def add_step(self, step: dict | Step) -> None:
         step = self._value_to_step(step)
         if step in self.steps:
-            raise PublishProcessingError("Step duplication error")
+            raise PublishProcessingError(f"Step duplication error {step}")
         self.steps.append(step)
 
     def find_step(self, name: str) -> Step | None:

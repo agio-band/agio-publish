@@ -92,7 +92,7 @@ class BaseStepExecutor(ABC):
 
 
 class SingleStepBase(BaseStepExecutor):
-    is_batch: bool = False
+    batch: bool = False
 
     def get_inputs(self) -> list:
         return self.context.get_instance_outputs(self.context.current_instance)
@@ -114,7 +114,7 @@ class SingleStepBase(BaseStepExecutor):
 
 
 class BatchStepBase(BaseStepExecutor):
-    is_batch: bool = True
+    batch: bool = True
     strict: bool = False
 
     def get_inputs(self) -> list:
