@@ -101,7 +101,7 @@ class Block:
             # Determine step type from the executor class attribute
             step_type = StepType.INSTANCE  # Default
             step_name = value.get('name')
-            
+
             if step_name:
                 try:
                     from .base_step_executor import BaseStepExecutor
@@ -115,8 +115,14 @@ class Block:
                     # Class not found, will be handled later
                     pass
 
+            # Handle labels: support both 'label' (string) and 'labels' (list)
+            labels = value.pop('labels', None)
+            single_label = value.pop('label', None)
+            if single_label and not labels:
+                labels = [single_label]
+            
             # Create step with determined type
-            step = Step(**value, step_type=step_type)
+            step = Step(**value, step_type=step_type, labels=labels)
             return step
         else:
             raise TypeError(f"Step {value} is not a Step or dict")

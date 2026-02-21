@@ -48,6 +48,7 @@ class Step:
             status: StepStatus = StepStatus.PENDING,
             order: int = 0,
             block_order: int = 0,  # Position within the block
+            labels: list[str] | None = None,  # Optional labels for dependency resolution
             **kwargs
     ):
         self.name = name
@@ -58,6 +59,7 @@ class Step:
         self.status = status
         self.order = order  # Global order in execution plan
         self.block_order = block_order  # Order within block
+        self.labels = labels or []  # List of labels for dependency resolution
 
         if not isinstance(options, (dict, type(None))):
             raise TypeError('options must be a dict or None')
@@ -161,20 +163,27 @@ class Step:
 class DependOutputStep:
     """Represents a dependency on another step's output."""
 
-    def __init__(self, instance: str, step: str):
+    def __init__(self, instance: str, step: str, label: str | None = None):
         self.instance = instance
         self.step = step
+        self.label = label  # Optional label for dependency resolution
 
     def __str__(self):
+        if self.label:
+            return f"{self.instance}.{self.step}[{self.label}]"
         return f"{self.instance}.{self.step}"
 
     def __repr__(self):
+        if self.label:
+            return f'<DependOutputStep {self.instance}.{self.step}[{self.label}]>'
         return f'<DependOutputStep {self.instance}.{self.step}>'
 
     def __eq__(self, other):
         if not isinstance(other, DependOutputStep):
             return False
-        return self.instance == other.instance and self.step == other.step
+        return (self.instance == other.instance and 
+                self.step == other.step and 
+                self.label == other.label)
 
     def __hash__(self):
-        return hash((self.instance, self.step))
+        return hash((self.instance, self.step, self.label))

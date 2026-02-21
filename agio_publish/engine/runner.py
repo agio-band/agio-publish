@@ -272,7 +272,7 @@ class Runner:
                             if inst.name.lower() == dep.instance.lower():
                                 dep_inst = inst
                                 break
-                    
+
                     if not dep_inst:
                         logger.warning(f"Dependency instance {dep.instance} not found")
                         continue
@@ -283,10 +283,45 @@ class Runner:
                         if block_key.lower() == dep_inst.name.lower():
                             dep_block_name = block_key
                             break
-                    
+
                     if dep_block_name:
                         dep_block = instance_blocks[dep_block_name]
-                        dep_step = dep_block.find_step(dep.step)
+                        
+                        # Check if label is specified in dependency
+                        dep_label = dep.label if hasattr(dep, 'label') else None
+                        
+                        if dep_label:
+                            # Find step by label (label can be in step's labels list)
+                            dep_step = None
+                            for s in dep_block.steps:
+                                if dep_label in (s.labels or []):
+                                    dep_step = s
+                                    break
+                            
+                            if not dep_step:
+                                from .exceptions import PublishProcessingError
+                                raise PublishProcessingError(
+                                    f"Dependency label '{dep_label}' not found in block '{dep_block.name}' "
+                                    f"(instance: {dep_inst.name}, step name: {dep.step}). "
+                                    f"Available labels: {[lbl for s in dep_block.steps for lbl in (s.labels or [])]}"
+                                )
+                        else:
+                            # No label: find all steps by name and check for ambiguity
+                            matching_steps = dep_block.find_all_steps(dep.step)
+                            
+                            if len(matching_steps) == 0:
+                                logger.warning(f"Dependency step {dep.step} not found in block {dep_block.name}")
+                                continue
+                            elif len(matching_steps) > 1:
+                                # Multiple steps found - this is an error without label
+                                from .exceptions import PublishProcessingError
+                                raise PublishProcessingError(
+                                    f"Ambiguous dependency: found {len(matching_steps)} steps named '{dep.step}' "
+                                    f"in block '{dep_block.name}' (instance: {dep_inst.name}). "
+                                    f"Please specify 'label' in depends_on to identify the correct step."
+                                )
+                            else:
+                                dep_step = matching_steps[0]
 
                         if dep_step:
                             curr_key = self._get_step_node_id(
@@ -299,8 +334,6 @@ class Runner:
                             if dep_key != curr_key:
                                 constraints[curr_key].add(dep_key)
                                 logger.debug(f"  Added constraint: {curr_key} depends on {dep_key}")
-                        else:
-                            logger.warning(f"Dependency step {dep.step} not found in block {dep_block.name}")
                     else:
                         logger.debug(f"Dependency instance {dep.instance} not in current block {block_name}")
 
