@@ -143,6 +143,12 @@ class InstanceStepBase(BaseStepExecutor):
         """Get outputs from previous steps for the current instance."""
         return self.context.get_instance_outputs(self.context.current_instance)
 
+    def get_options(self) -> dict:
+        """
+        Get options for the current step of the current instance.
+        """
+        return self.options
+
     def get_depend_steps(self) -> list[DependOutputStep]:
         """Get dependency steps."""
         dep = self.options.get("depends_on")
@@ -182,11 +188,29 @@ class SessionStepBase(BaseStepExecutor):
         """
         Get list of instances that have the specified step in their current block.
         Used when a session step is not present in all instances.
+        Returns List of instances that have the step in their block
         """
         instances_with_step = []
         for inst in self.context.instances:
-            block = self.context.current_block
-            # Check if this instance's block has the step
-            # This requires checking the original block config
-            instances_with_step.append(inst)
+            # Get the block for this specific instance
+            block = self.context._get_instance_block(inst)
+            if block:
+                # Check if this instance's block has the step
+                for step in block.steps:
+                    if step.name == step_name:
+                        instances_with_step.append(inst)
+                        break
         return instances_with_step
+
+    def get_instance_options(self, instance, step_name: str) -> dict | None:
+        """
+        Get options for a specific step of an instance.
+        """
+        return self.context.get_instance_options(instance, step_name)
+
+    def get_all_instance_options(self, step_name: str) -> dict:
+        """
+        Get options for a specific step from all instances.
+        Returns a mapping of instance -> options for the given step name.
+        """
+        return self.context.get_all_instance_options(step_name)

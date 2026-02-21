@@ -55,7 +55,7 @@ class ExecutionContext:
             instances: list[PublishInstance],
             block: Block,
             step: Step
-    ) -> ExecutionContext2:
+    ) -> ExecutionContext:
         """Set the current execution context."""
         self._instances = instances
         self._block = block
@@ -279,6 +279,99 @@ class ExecutionContext:
                 'instance': inst,
                 **inst.get_results()
             })
+        return result
+
+    # ==================== Instance Options Management ====================
+
+    def _get_instance_block(self, instance: PublishInstance, block_name: str = None) -> Block | None:
+        """
+        Get the block for a specific instance.
+
+        Args:
+            instance: Instance to get block for
+            block_name: Block name to find (defaults to current block)
+
+        Returns:
+            Block for the instance, or None if not found
+        """
+        block_name = block_name or (self._block.name if self._block else None)
+        if not block_name:
+            return None
+
+        blocks = self._blocks_map.get(block_name, [])
+        for block in blocks:
+            if block.instance and block.instance.id == instance.id:
+                return block
+        return None
+
+    def get_instance_options(
+            self,
+            instance: PublishInstance,
+            step_name: str,
+            block_name: str = None
+    ) -> dict | None:
+        """
+        Get options for a specific step of an instance.
+
+        This is useful for session steps that need to access instance-specific
+        configuration options.
+
+        Args:
+            instance: Instance to get options for
+            step_name: Name of the step to get options for
+            block_name: Block name to search in (defaults to current block)
+
+        Returns:
+            Options dict for the step, or None if step not found
+
+        Example:
+            # In a session step:
+            for inst in self.context.instances:
+                options = self.context.get_instance_options(inst, 'my_step')
+                if options:
+                    # Process instance-specific options
+                    pass
+        """
+        block = self._get_instance_block(instance, block_name)
+        if not block:
+            return None
+
+        # Search for the step in the instance's block
+        # Note: there might be multiple steps with the same name
+        # Return options from the first matching step
+        for step in block.steps:
+            if step.name == step_name:
+                return step.options
+
+        return None
+
+    def get_all_instance_options(
+            self,
+            step_name: str
+    ) -> dict[PublishInstance, dict]:
+        """
+        Get options for a specific step from all instances.
+
+        Returns a mapping of instance -> options for the given step name.
+
+        Args:
+            step_name: Name of the step to get options for
+
+        Returns:
+            Dict mapping each instance to its options for the step
+
+        Example:
+            # In a session step:
+            options_map = self.context.get_all_instance_options('my_step')
+            for instance, options in options_map.items():
+                # Process each instance's options
+                pass
+        """
+        result = {}
+        for inst in self._instances:
+            options = self.get_instance_options(inst, step_name)
+            if options:
+                result[inst] = options
         return result
 
     # ==================== Step Status Management ====================
