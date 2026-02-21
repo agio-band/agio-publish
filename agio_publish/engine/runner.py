@@ -264,13 +264,28 @@ class Runner:
                 if deps:
                     logger.debug(f"Step {step.name} has dependencies: {deps}")
                 for dep in deps:
+                    # Case-insensitive instance lookup
                     dep_inst = self.session.get_instance_by_name(dep.instance)
+                    if not dep_inst:
+                        # Try case-insensitive search
+                        for inst in self.session.iter_instances():
+                            if inst.name.lower() == dep.instance.lower():
+                                dep_inst = inst
+                                break
+                    
                     if not dep_inst:
                         logger.warning(f"Dependency instance {dep.instance} not found")
                         continue
 
-                    if dep.instance in instance_blocks:
-                        dep_block = instance_blocks[dep.instance]
+                    # Case-insensitive block lookup
+                    dep_block_name = None
+                    for block_key in instance_blocks:
+                        if block_key.lower() == dep_inst.name.lower():
+                            dep_block_name = block_key
+                            break
+                    
+                    if dep_block_name:
+                        dep_block = instance_blocks[dep_block_name]
                         dep_step = dep_block.find_step(dep.step)
 
                         if dep_step:

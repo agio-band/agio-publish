@@ -48,6 +48,7 @@ class Step:
             status: StepStatus = StepStatus.PENDING,
             order: int = 0,
             block_order: int = 0,  # Position within the block
+            **kwargs
     ):
         self.name = name
         self.step_type = step_type
