@@ -1,10 +1,19 @@
+"""
+Step classes for engine2.
+
+Two types of steps:
+- InstanceStep: executed individually for each instance (like single-step)
+- SessionStep: executed once for all instances together (like batch-strict-step)
+"""
 from __future__ import annotations
 
 import uuid
 from enum import StrEnum
 from functools import cached_property
+from typing import TYPE_CHECKING
 
-from .base_step_executor import BaseStepExecutor, DependOutputStep
+if TYPE_CHECKING:
+    from .base_step_executor import BaseStepExecutor2
 
 
 class StepStatus(StrEnum):
@@ -15,56 +24,85 @@ class StepStatus(StrEnum):
     SUCCESS = "SUCCESS"
 
 
+class StepType(StrEnum):
+    INSTANCE = "INSTANCE"  # Individual execution per instance
+    SESSION = "SESSION"  # Single execution for all instances
+
+
 class Step:
-    def __init__(self,
-                 name: str,
-                 options: dict = None,
-                 depends_on: list[dict] = None,
-                 id: str = None,
-                 status: StepStatus = StepStatus.PENDING,
-                 order: int = 0
-                 ):
+    """
+    Represents a logical step in the execution plan.
+
+    Steps can be:
+    - InstanceStep: executed separately for each instance
+    - SessionStep: executed once for all instances together (cannot be split)
+    """
+
+    def __init__(
+            self,
+            name: str,
+            step_type: StepType = StepType.INSTANCE,
+            options: dict | None = None,
+            depends_on: list[dict] | None = None,
+            id: str | None = None,
+            status: StepStatus = StepStatus.PENDING,
+            order: int = 0,
+            block_order: int = 0,  # Position within the block
+    ):
         self.name = name
+        self.step_type = step_type
         self.options = options or {}
         self.depends_on = depends_on or []
         self.id = id or str(uuid.uuid4())
         self.status = status
-        self.order = order
-        if not isinstance(options, dict|None):
-            raise TypeError('options must be a dict')
+        self.order = order  # Global order in execution plan
+        self.block_order = block_order  # Order within block
+
+        if not isinstance(options, (dict, type(None))):
+            raise TypeError('options must be a dict or None')
 
     def __str__(self):
         return self.name
 
     def __repr__(self) -> str:
-        return f'<Step {self.name}>'
+        return f'<Step {self.name} ({self.step_type})>'
+
+    def __eq__(self, other):
+        if not isinstance(other, Step):
+            return False
+        return self.name == other.name and self.step_type == other.step_type
+
+    def __hash__(self):
+        return hash((self.name, self.step_type, self.id))
+
+    @property
+    def is_session_step(self) -> bool:
+        """Session steps execute once for all instances together."""
+        # Check explicit step_type first (set during creation)
+        if self.step_type == StepType.SESSION:
+            return True
+        return False
+
+    @property
+    def is_instance_step(self) -> bool:
+        """Instance steps execute individually per instance."""
+        # Check explicit step_type first (set during creation)
+        if self.step_type == StepType.INSTANCE:
+            return True
+        return False
 
     @cached_property
-    def cls(self) -> type[BaseStepExecutor]:
+    def executor_class(self) -> type[BaseStepExecutor2]:
+        from .base_step_executor import BaseStepExecutor
         return BaseStepExecutor.get_by_name(self.name)
 
-    @property
-    def is_batch(self) -> bool:
-        return bool(self.options.get("batch", self.cls.batch))
-
-    @property
-    def is_strict(self) -> bool:
-        return bool(self.options.get("strict", self.cls.strict))
-
-    @property
-    def is_auto_step(self) -> bool:
-        return self.cls.is_auto_step
-
-    def get_execution_class(self) -> BaseStepExecutor:
-        return self.cls(self.options)
-
-    def __eq__(self, other: Step) -> bool:
-        return self.name == other.name
+    def get_execution_class(self) -> BaseStepExecutor2:
+        return self.executor_class(self.options)
 
     def get_dependencies(self) -> list[DependOutputStep]:
         """
         Return list of dependencies as (instance_name, step_name).
-        Supports new format: list of dicts with 'instance' and 'step' keys.
+        Supports format: list of dicts with 'instance' and 'step' keys.
         """
         dep = self.options.get("depends_on")
         if not dep:
@@ -96,10 +134,46 @@ class Step:
     @property
     def key(self) -> str:
         if not self.order:
-            raise ValueError('Order is not applauded yet')
-        return str(self.order)
+            raise ValueError('Order is not applied yet')
+        return f"{self.order}:{self.id}"
 
     @classmethod
-    def for_class(cls, step_class: type[BaseStepExecutor], options: dict = None, **kwargs) -> Step:
-        step = Step(name=step_class.name, options=options or {}, **kwargs)
-        return step
+    def for_class(
+            cls,
+            step_class: type[BaseStepExecutor2],
+            step_type: StepType = None,
+            options: dict | None = None,
+            **kwargs
+    ) -> Step:
+        """Create a Step from a step executor class."""
+        if step_type is None:
+            # Auto-detect from class
+            step_type = StepType.SESSION if step_class.session else StepType.INSTANCE
+        return cls(
+            name=step_class.name,
+            step_type=step_type,
+            options=options or {},
+            **kwargs
+        )
+
+
+class DependOutputStep:
+    """Represents a dependency on another step's output."""
+
+    def __init__(self, instance: str, step: str):
+        self.instance = instance
+        self.step = step
+
+    def __str__(self):
+        return f"{self.instance}.{self.step}"
+
+    def __repr__(self):
+        return f'<DependOutputStep {self.instance}.{self.step}>'
+
+    def __eq__(self, other):
+        if not isinstance(other, DependOutputStep):
+            return False
+        return self.instance == other.instance and self.step == other.step
+
+    def __hash__(self):
+        return hash((self.instance, self.step))

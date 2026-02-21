@@ -3,14 +3,14 @@ import logging
 from agio.core import chips
 from agio.core.events import emit
 from agio_pipe.entities.version import AVersion
-from agio_publish.engine.base_step_executor import BatchStepBase
+from agio_publish.engine.base_step_executor import SessionStepBase
 from agio_publish.lib.create_version import create_product_version
 
 logger = logging.getLogger(__name__)
 
 
 @chips.register(collection_name='publish_steps')
-class CreateVersions(BatchStepBase):
+class CreateVersions(SessionStepBase):
     name = "create_versions"
 
     def execute(self, **kwargs) -> None:

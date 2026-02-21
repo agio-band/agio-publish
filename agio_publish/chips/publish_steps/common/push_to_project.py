@@ -5,14 +5,14 @@ from pathlib import Path
 from agio.core import chips
 from agio.core.entities.project import AProject
 from agio_pipe.schemas.version import PublishedFileFull
-from agio_publish.engine.base_step_executor import SingleStepBase
+from agio_publish.engine.base_step_executor import InstanceStepBase
 from agio_publish.exceptions import PublishProcessingError
 
 logger = logging.getLogger(__name__)
 
 
 @chips.register(collection_name='publish_steps')
-class PushToProjectStep(SingleStepBase):
+class PushToProjectStep(InstanceStepBase):
     name = "push_to_project"
 
     def execute(self, **kwargs) -> None:

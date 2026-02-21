@@ -1,11 +1,11 @@
 from agio.core import chips
 from agio.core.events import emit
-from agio_publish.engine.base_step_executor import BatchStepBase
+from agio_publish.engine.base_step_executor import SessionStepBase
 from agio_publish.exceptions import RunnerSuspendedError
 
 
 @chips.register(collection_name='publish_steps')
-class StartBlockStep(BatchStepBase):
+class StartBlockStep(SessionStepBase):
     name = "start_block"
     is_auto_step = True
 
@@ -23,7 +23,7 @@ class StartBlockStep(BatchStepBase):
 
 
 @chips.register(collection_name='publish_steps')
-class EndBlockStep(BatchStepBase):
+class EndBlockStep(SessionStepBase):
     name = "end_block"
     is_auto_step = True
 

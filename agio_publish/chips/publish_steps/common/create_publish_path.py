@@ -3,14 +3,14 @@ import re
 from pathlib import Path
 
 from agio.core import chips
-from agio_publish.engine.base_step_executor import BaseStepExecutor, SingleStepBase
+from agio_publish.engine.base_step_executor import BaseStepExecutor, InstanceStepBase
 from agio_pipe.utils import template_solver
 from agio_publish.exceptions import PublishProcessingError
 from fnmatch import fnmatch
 
 
 @chips.register(collection_name='publish_steps')
-class CreatePublishPathStep(SingleStepBase):
+class CreatePublishPathStep(InstanceStepBase):
     name = "create_publish_path"
 
     def execute(self, **kwargs) -> None:

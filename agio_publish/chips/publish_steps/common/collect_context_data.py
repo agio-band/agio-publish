@@ -1,9 +1,9 @@
 from agio.core import chips
-from agio_publish.engine.base_step_executor import SingleStepBase
+from agio_publish.engine.base_step_executor import InstanceStepBase
 
 
 @chips.register(collection_name='publish_steps')
-class CollectHostInfoStep(SingleStepBase):
+class CollectHostInfoStep(InstanceStepBase):
     name = "collect_context_info"
 
     def execute(self, **kwargs) -> None:

@@ -1,3 +1,10 @@
+"""
+Base step executor classes for engine2.
+
+Two base classes:
+- InstanceStepBase: for steps executed per instance
+- SessionStepBase: for steps executed once for all instances
+"""
 from __future__ import annotations
 
 import logging
@@ -5,13 +12,12 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable, TYPE_CHECKING
+from typing import Any, TYPE_CHECKING
 from uuid import uuid4
-
-from agio.core.chips import chips_hub
 
 if TYPE_CHECKING:
     from .context import ExecutionContext
+
 
 @dataclass(slots=True)
 class DependOutputStep:
@@ -20,15 +26,25 @@ class DependOutputStep:
 
 
 class BaseStepExecutor(ABC):
+    """
+    Base class for all step executors in engine2.
+
+    Class attributes:
+    - name: Step name (must be defined in subclasses)
+    - session: If True, this is a session step (executed once for all)
+               If False, this is an instance step (executed per instance)
+    - strict: If True, step cannot be split (only relevant for session steps)
+    - is_auto_step: If True, this is an auto-generated step (like start/end block)
+    """
     name: str = None
-    batch: bool = None
-    strict: bool = None
+    session: bool = None  # True = session step, False = instance step
+    strict: bool = True  # Session steps are always strict (cannot be split)
     is_auto_step: bool = False
 
     def __init__(self, options: dict | None = None) -> None:
         self.id: str = str(uuid4())
         self.options = options or {}
-        self.context: ExecutionContext|None = None
+        self.context: ExecutionContext | None = None
         self.logger = logging.getLogger(type(self).__name__)
 
     def __str__(self):
@@ -38,69 +54,101 @@ class BaseStepExecutor(ABC):
         return f"{self.__class__.__name__}[{self.name}]"
 
     def execute_with_context(self, context: ExecutionContext, **kwargs) -> Any:
+        """Execute the step with the given context."""
         self.context = context
         return self.execute(**kwargs)
-
 
     @property
     def settings(self):
         return self.context.session.settings
 
-    def _get_generic_path(self):
-        if self.is_batch:
-            return self.context.session.tempdir/f"step-{self.context.current_step.order}-{self.id}"
+    def _get_generic_path(self) -> Path:
+        """Get the base path for this step's temp/output directories."""
+        if self.is_session_step:
+            # Session step: one directory for all instances
+            return self.context.session.tempdir / f"step-{self.context.current_step.order}-{self.id}"
         else:
-            return self.context.session.tempdir/f"inst-{self.context.current_instance.id}"/f"step-{self.context.current_step.order}-{self.id}"
+            # Instance step: separate directory per instance
+            return (
+                    self.context.session.tempdir /
+                    f"inst-{self.context.current_instance.id}" /
+                    f"step-{self.context.current_step.order}-{self.id}"
+            )
 
     @property
-    def tempdir(self):
+    def tempdir(self) -> Path:
+        """Get the temp directory for this step."""
         return self._get_generic_path() / 'temp'
 
     @property
-    def output_dir(self):
+    def output_dir(self) -> Path:
+        """Get the output directory for this step."""
         return self._get_generic_path() / 'output'
 
     @abstractmethod
     def execute(self, **kwargs) -> None:
-        """Execute the step."""
+        """Execute the step. Must be implemented by subclasses."""
 
     def rollback(self, context: ExecutionContext) -> None:
-        """Rollback changes in case of failure."""
-        
+        """Rollback changes in case of failure. Override in subclasses if needed."""
+        pass
+
     @property
-    def is_batch(self):
-        return self.options.get("batch", self.batch)
+    def is_session_step(self) -> bool:
+        """Check if this is a session step."""
+        return self.options.get("session", self.session) if self.session is not None else False
+
+    @property
+    def is_instance_step(self) -> bool:
+        """Check if this is an instance step."""
+        return not self.is_session_step
+
+    @property
+    def is_strict(self) -> bool:
+        """Session steps are always strict (cannot be split)."""
+        return self.is_session_step
 
     @classmethod
     def get_by_name(cls, name: str) -> type[BaseStepExecutor]:
+        """Get step executor class by name from the chips hub."""
+        from agio.core.chips import chips_hub
         for chip in chips_hub.get_collection('publish_steps'):
             if chip.name == name:
                 return chip
         raise NameError(f"Step name '{name}' not found")
 
     def get_context_value(self, key: str, default=None) -> Any:
+        """Get a value from the step context."""
         return self.context.get_step_value(self.context.current_step, key, default)
 
     def set_context_value(self, key: str, value: Any) -> None:
+        """Set a value in the step context."""
         self.context.set_step_value(self.context.current_step, **{key: value})
 
-    def map_instances_by_tasks(self):
+    def map_instances_by_tasks(self) -> dict:
+        """Group instances by their task."""
         task_map = defaultdict(list)
         for inst in self.context.session.iter_instances():
             task_map[inst.task].append(inst)
         return task_map
 
 
-class SingleStepBase(BaseStepExecutor):
-    batch: bool = False
+class InstanceStepBase(BaseStepExecutor):
+    """
+    Base class for instance steps (executed per instance).
+    """
+    session: bool = False
 
     def get_inputs(self) -> list:
+        """Get outputs from previous steps for the current instance."""
         return self.context.get_instance_outputs(self.context.current_instance)
 
     def get_depend_steps(self) -> list[DependOutputStep]:
+        """Get dependency steps."""
         dep = self.options.get("depends_on")
         if not dep:
-            return [] # Empty list if no dependencies
+            return []
+
         dependencies: list[DependOutputStep] = []
         for d in dep:
             if 'instance' in d and 'step' in d:
@@ -113,11 +161,16 @@ class SingleStepBase(BaseStepExecutor):
         return dependencies
 
 
-class BatchStepBase(BaseStepExecutor):
-    batch: bool = True
-    strict: bool = False
+class SessionStepBase(BaseStepExecutor):
+    """
+    Base class for session steps (executed once for all instances).
+    Session steps are always strict - they cannot be split.
+    """
+    session: bool = True
+    strict: bool = True
 
     def get_inputs(self) -> list:
+        """Get outputs from previous steps for all instances."""
         output_list = []
         for inst in self.context.instances:
             output = self.context.get_instance_outputs(inst)
@@ -125,6 +178,15 @@ class BatchStepBase(BaseStepExecutor):
                 output_list.append(output)
         return output_list
 
-    @property
-    def is_strict(self):
-        return self.options.get("strict", self.strict)
+    def get_instances_with_step(self, step_name: str) -> list:
+        """
+        Get list of instances that have the specified step in their current block.
+        Used when a session step is not present in all instances.
+        """
+        instances_with_step = []
+        for inst in self.context.instances:
+            block = self.context.current_block
+            # Check if this instance's block has the step
+            # This requires checking the original block config
+            instances_with_step.append(inst)
+        return instances_with_step

@@ -1,11 +1,11 @@
 from agio.core import chips
 from agio_pipe.entities.version import AVersion
 from agio_pipe.publish.instance import PublishInstance
-from agio_publish.engine.base_step_executor import BatchStepBase
+from agio_publish.engine.base_step_executor import SessionStepBase
 
 
 @chips.register(collection_name='publish_steps')
-class PublishReportStep(BatchStepBase):
+class PublishReportStep(SessionStepBase):
     name = "report"
 
     def execute(self, **kwargs) -> None:
