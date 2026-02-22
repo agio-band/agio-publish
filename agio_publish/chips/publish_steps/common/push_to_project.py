@@ -26,12 +26,12 @@ class PushToProjectStep(InstanceStepBase):
         for solved in solved_paths:
             src = Path(solved['input_file'])
             dst = Path(solved['output_file'])
-            full_rest = Path(projects_root) / dst
-            full_rest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(src, full_rest)
-            self.logger.info('File copied %s to %s', src.name, full_rest)
+            full_dest = Path(projects_root) / dst
+            full_dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, full_dest)
+            self.logger.info('File copied %s to %s', src.name, full_dest)
             outputs.append(PublishedFileFull(
-                orig_path=full_rest.as_posix(),
+                orig_path=src.as_posix(),
                 publish_path=dst.as_posix(),
             ))
         self.context.set_instance_data('product_outputs', outputs)

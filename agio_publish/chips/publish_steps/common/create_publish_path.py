@@ -55,6 +55,7 @@ class CreatePublishPathStep(InstanceStepBase):
         self.context.set_instance_data('solved_publish_path', solved_paths)
 
     def filter_template(self, path: Path, template_options: list[dict]) -> dict:
+        # TODO: change filter logic for context instead file name
         for template in template_options:
             if 'filter' in template:
                 if fnmatch(path.name, template['filter']):

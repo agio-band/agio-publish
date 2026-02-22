@@ -14,7 +14,6 @@ class SaveWorkfileStep(InstanceStepBase):
     def execute(self, **kwargs) -> None:
         src_file = self.context.current_instance.sources[0]
         save_path = self.output_dir.joinpath('workfile.json')
-        self.output_dir.mkdir(exist_ok=True, parents=True)
         with save_path.open('w') as fp:
             fp.write('Example workfile')
         self.context.set_instance_outputs([save_path.as_posix()])
