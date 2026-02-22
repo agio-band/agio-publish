@@ -104,8 +104,12 @@ class Step:
 
     def get_dependencies(self) -> list[DependOutputStep]:
         """
-        Return list of dependencies as (instance_name, step_name).
-        Supports format: list of dicts with 'instance' and 'step' keys.
+        Return list of dependencies as (instance_name, step_name, label).
+        Supports format: list of dicts with:
+        - 'instance' and 'step' keys (classic format)
+        - 'instance' and 'label' keys (dependency on any step with the label)
+        
+        Note: 'step' and 'label' are mutually exclusive - only one can be specified.
         """
         dep = self.options.get("depends_on")
         if not dep:
@@ -122,16 +126,32 @@ class Step:
             if not isinstance(d, dict):
                 raise ValueError(
                     f"{self.__class__.__name__} has invalid depends_on item: {d!r}; "
-                    f"expected dict with 'instance' and 'step' keys"
+                    f"expected dict with 'instance' and one of 'step' or 'label'"
                 )
 
-            if 'instance' in d and 'step' in d:
-                dependencies.append(DependOutputStep(**d))
-            else:
+            if 'instance' not in d:
                 raise ValueError(
                     f"{self.__class__.__name__} has invalid depends_on dict format: {d!r}; "
-                    f"expected {{'instance': '...', 'step': '...'}}"
+                    f"'instance' is required"
                 )
+            
+            has_step = 'step' in d and d['step'] is not None
+            has_label = 'label' in d and d['label'] is not None
+            
+            if has_step and has_label:
+                raise ValueError(
+                    f"{self.__class__.__name__} has invalid depends_on dict format: {d!r}; "
+                    f"'step' and 'label' are mutually exclusive, specify only one"
+                )
+            
+            if not has_step and not has_label:
+                raise ValueError(
+                    f"{self.__class__.__name__} has invalid depends_on dict format: {d!r}; "
+                    f"either 'step' or 'label' is required"
+                )
+            
+            # Support both formats: with step or with label (not both)
+            dependencies.append(DependOutputStep(**d))
         return dependencies
 
     @property
@@ -163,26 +183,33 @@ class Step:
 class DependOutputStep:
     """Represents a dependency on another step's output."""
 
-    def __init__(self, instance: str, step: str, label: str | None = None):
+    def __init__(self, instance: str, step: str | None = None, label: str | None = None):
         self.instance = instance
-        self.step = step
+        self.step = step  # Optional: if not specified, dependency is on instance's block (any step with the label)
         self.label = label  # Optional label for dependency resolution
 
     def __str__(self):
+        parts = [self.instance]
+        if self.step:
+            parts.append(self.step)
         if self.label:
-            return f"{self.instance}.{self.step}[{self.label}]"
-        return f"{self.instance}.{self.step}"
+            parts.append(f"[{self.label}]")
+        return ".".join(parts)
 
     def __repr__(self):
         if self.label:
-            return f'<DependOutputStep {self.instance}.{self.step}[{self.label}]>'
-        return f'<DependOutputStep {self.instance}.{self.step}>'
+            if self.step:
+                return f'<DependOutputStep {self.instance}.{self.step}[{self.label}]>'
+            return f'<DependOutputStep {self.instance}[{self.label}]>'
+        if self.step:
+            return f'<DependOutputStep {self.instance}.{self.step}>'
+        return f'<DependOutputStep {self.instance}>'
 
     def __eq__(self, other):
         if not isinstance(other, DependOutputStep):
             return False
-        return (self.instance == other.instance and 
-                self.step == other.step and 
+        return (self.instance == other.instance and
+                self.step == other.step and
                 self.label == other.label)
 
     def __hash__(self):

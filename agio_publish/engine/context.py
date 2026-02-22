@@ -12,7 +12,7 @@ import traceback
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Union
 
 from agio.core.events import emit
 from agio_pipe.entities.version import AVersion
@@ -193,14 +193,11 @@ class ExecutionContext:
     def set_instance_outputs(
             self,
             output_data: list[str | Path],
-            append: bool = False
+            append: bool = False,
+            labels: Union[list[str]|str] = None
     ) -> None:
         """
         Set output files for the current step.
-
-        Args:
-            output_data: List of output file paths
-            append: If True, append to existing outputs; otherwise replace
         """
         if self.current_step.is_session_step:
             raise Exception('Session step cannot add instance outputs individually')
@@ -215,19 +212,27 @@ class ExecutionContext:
                 raise OSError(f'File not exists or is not a file: {path}')
             save_data.append(path)
 
+        if labels:
+            if isinstance(labels, str):
+                labels = [labels]
+
         output_list = self.current_instance.get_value('_outputs', [])
         for item in output_list:
             if item['step_id'] == self.current_step.id:
                 if append:
                     item['data'].extend(save_data)
+                    item.setdefault('labels', [])
+                    item['labels'].extend(labels)
                 else:
                     item['data'] = save_data
+                    item['labels'] = labels
                 break
         else:
             output_list.append({
                 'step_name': self.current_step.name,
                 'step_id': self.current_step.id,
-                'data': save_data
+                'data': save_data,
+                'labels': labels
             })
 
         self.current_instance.set_value('_outputs', output_list)
@@ -235,15 +240,15 @@ class ExecutionContext:
     def get_instance_outputs(
             self,
             instance: PublishInstance = None,
-            step: Step = None
+            step: Step = None,
+            label: str = None
     ) -> list[Path] | None:
         """
-        Get output files for an instance.
-
-        Args:
-            instance: Instance to get outputs for (defaults to current)
-            step: Specific step to get outputs for (defaults to any)
+        Get output files for an instance. Latest, by step or by label.
         """
+        if step and label:
+            raise ValueError("Cannot specify both 'step' and 'label' arguments. Use one or the other.")
+
         instance = instance or self.current_instance
 
         for inst in self._instances:
@@ -252,15 +257,60 @@ class ExecutionContext:
                 for item in reversed(output_list):
                     if step:
                         if item['step_id'] == step.id:
-                            return [
-                                self.session.tempdir / path
-                                for path in item['data']
-                            ]
+                            return item['data']
+                            # [
+                            #     self.session.tempdir / path
+                            #     for path in item['data']
+                            # ]
+                    elif label:
+                        if label in item.get('labels', []):
+                            return item['data']
+                            #     [
+                            #     self.session.tempdir / path
+                            #     for path in item['data']
+                            # ]
                     else:
-                        return [
-                            self.session.tempdir / path
-                            for path in item['data']
-                        ]
+                        return item['data']
+                        #     [
+                        #     self.session.tempdir / path
+                        #     for path in item['data']
+                        # ]
+        return None
+
+    def get_outputs_by_instance_and_label(
+            self,
+            instance_name: str,
+            label: str
+    ) -> list[Path] | None:
+        """
+        Get output files from a specific instance by label.
+        
+        This is useful for steps that need to access outputs from another
+        instance based on a label (e.g., thumbnail depending on review's
+        review_raw_images label).
+        
+        Args:
+            instance_name: Name of the instance to get outputs from
+            label: Label to search for in the instance's outputs
+            
+        Returns:
+            List of Path objects for the output files, or None if not found
+        """
+        # Find the instance by name (case-insensitive)
+        target_instance = None
+        for inst in self.session.iter_instances():
+            if inst.name.lower() == instance_name.lower():
+                target_instance = inst
+                break
+        
+        if not target_instance:
+            return None
+        
+        output_list = target_instance.get_value('_outputs', [])
+        for item in reversed(output_list):
+            if label in item.get('labels', []):
+                return item['data']
+        
         return None
 
     def get_instance_result(

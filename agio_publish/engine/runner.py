@@ -286,10 +286,10 @@ class Runner:
 
                     if dep_block_name:
                         dep_block = instance_blocks[dep_block_name]
-                        
+
                         # Check if label is specified in dependency
                         dep_label = dep.label if hasattr(dep, 'label') else None
-                        
+
                         if dep_label:
                             # Find step by label (label can be in step's labels list)
                             dep_step = None
@@ -297,18 +297,18 @@ class Runner:
                                 if dep_label in (s.labels or []):
                                     dep_step = s
                                     break
-                            
+
                             if not dep_step:
                                 from .exceptions import PublishProcessingError
                                 raise PublishProcessingError(
                                     f"Dependency label '{dep_label}' not found in block '{dep_block.name}' "
-                                    f"(instance: {dep_inst.name}, step name: {dep.step}). "
+                                    f"(instance: {dep_inst.name}). "
                                     f"Available labels: {[lbl for s in dep_block.steps for lbl in (s.labels or [])]}"
                                 )
                         else:
-                            # No label: find all steps by name and check for ambiguity
+                            # Find step by name
                             matching_steps = dep_block.find_all_steps(dep.step)
-                            
+
                             if len(matching_steps) == 0:
                                 logger.warning(f"Dependency step {dep.step} not found in block {dep_block.name}")
                                 continue
@@ -650,7 +650,7 @@ class Runner:
             dep_info = ""
             deps = step.get_dependencies()
             if deps:
-                dep_strs = [f"{dep.instance}.{dep.step}" for dep in deps]
+                dep_strs = [str(dep) for dep in deps]
                 dep_info = f" [deps: {', '.join(dep_strs)}]"
 
             inst_names = ", ".join(i.name for i in instances)

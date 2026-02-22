@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 from uuid import uuid4
+from agio.core.chips import chips_hub
 
 if TYPE_CHECKING:
     from .context import ExecutionContext
@@ -22,7 +23,8 @@ if TYPE_CHECKING:
 @dataclass(slots=True)
 class DependOutputStep:
     instance: str
-    step: str
+    step: str = None
+    label: str = None
 
 
 class BaseStepExecutor(ABC):
@@ -37,7 +39,7 @@ class BaseStepExecutor(ABC):
     - is_auto_step: If True, this is an auto-generated step (like start/end block)
     """
     name: str = None
-    session: bool = None  # True = session step, False = instance step
+    _is_session_step: bool = None  # True = session step, False = instance step
     strict: bool = True  # Session steps are always strict (cannot be split)
     is_auto_step: bool = False
 
@@ -83,7 +85,9 @@ class BaseStepExecutor(ABC):
     @property
     def output_dir(self) -> Path:
         """Get the output directory for this step."""
-        return self._get_generic_path() / 'output'
+        path = self._get_generic_path() / 'output'
+        path.mkdir(parents=True, exist_ok=True)
+        return path
 
     @abstractmethod
     def execute(self, **kwargs) -> None:
@@ -96,22 +100,16 @@ class BaseStepExecutor(ABC):
     @property
     def is_session_step(self) -> bool:
         """Check if this is a session step."""
-        return self.options.get("session", self.session) if self.session is not None else False
+        return self._is_session_step
 
     @property
     def is_instance_step(self) -> bool:
         """Check if this is an instance step."""
         return not self.is_session_step
 
-    @property
-    def is_strict(self) -> bool:
-        """Session steps are always strict (cannot be split)."""
-        return self.is_session_step
-
     @classmethod
     def get_by_name(cls, name: str) -> type[BaseStepExecutor]:
         """Get step executor class by name from the chips hub."""
-        from agio.core.chips import chips_hub
         for chip in chips_hub.get_collection('publish_steps'):
             if chip.name == name:
                 return chip
@@ -139,9 +137,12 @@ class InstanceStepBase(BaseStepExecutor):
     """
     session: bool = False
 
-    def get_inputs(self) -> list:
+    def get_inputs(self, label: str = None) -> list:
         """Get outputs from previous steps for the current instance."""
-        return self.context.get_instance_outputs(self.context.current_instance)
+        return self.context.get_instance_outputs(self.context.current_instance, label=label)
+
+    def get_sources(self):
+        return self.context.current_instance.sources
 
     def get_options(self) -> dict:
         """
@@ -157,12 +158,13 @@ class InstanceStepBase(BaseStepExecutor):
 
         dependencies: list[DependOutputStep] = []
         for d in dep:
-            if 'instance' in d and 'step' in d:
+            if 'instance' in d and ('step' in d or 'label' in d):
                 dependencies.append(DependOutputStep(**d))
             else:
                 raise ValueError(
                     f"{self.__class__.__name__} has invalid depends_on dict format: {d!r}; "
-                    f"expected {{'instance': '...', 'step': '...'}}"
+                    f"expected: {{'instance': '...', 'step': '...'}} or "
+                    f"{{'instance': '...', 'label': '...'}} "
                 )
         return dependencies
 
