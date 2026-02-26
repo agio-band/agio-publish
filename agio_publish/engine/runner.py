@@ -3,22 +3,19 @@ from __future__ import annotations
 import itertools
 import logging
 from collections import defaultdict, deque
-from functools import cached_property
 from typing import TypeAlias
 
 from agio_pipe.publish.instance import PublishInstance
 from agio_pipe.publish.publish_session import PublishSession
-
-from .block import Block, SkipStepException
+from .block import Block
 from .context import ExecutionContext
-from .step import Step, StepType
 from .exceptions import (
-    PublishProcessingError,
     CycleDetectedError,
-    BlockOrderError,
-    StepOrderError,
     RunnerSuspendedError,
+    PublishProcessingError
 )
+from ..chips.publish_steps.common import edge_step
+from .step import Step
 
 logger = logging.getLogger(__name__)
 
@@ -267,8 +264,6 @@ class Runner:
 
                     if not dep_inst:
                         raise Exception(f"Dependency instance {dep.instance} not found")
-
-                    # Case-insensitive block lookup
                     dep_block_name = None
                     for block_key in instance_blocks:
                         if block_key.lower() == dep_inst.name.lower():
@@ -277,37 +272,47 @@ class Runner:
 
                     if dep_block_name:
                         dep_block = instance_blocks[dep_block_name]
+                        dep_step_name = dep.step
+                        dep_label = dep.label
 
-                        # Check if label is specified in dependency
-                        dep_label = dep.input_label if hasattr(dep, 'input_label') else None
+                        dep_step = None
 
-                        if dep_label:
-                            # Find step by label (label can be in step's labels list)
-                            dep_step = None
-                            for s in dep_block.steps:
-                                if dep_label in (s.output_labels or []):
+                        if dep_step_name and dep_label:
+                            matching_steps = dep_block.find_all_steps(dep_step_name)
+                            for s in matching_steps:
+                                if dep_label in (s.labels or []):
                                     dep_step = s
                                     break
 
                             if not dep_step:
-                                from .exceptions import PublishProcessingError
+                                raise PublishProcessingError(
+                                    f"Dependency step '{dep_step_name}' with label '{dep_label}' not found "
+                                    f"in block '{dep_block.name}' (instance: {dep_inst.name}). "
+                                    f"Available: {[f'{s.name} (labels: {s.labels})' for s in dep_block.steps]}"
+                                )
+
+                        elif dep_label and not dep_step_name:
+                            for s in reversed(dep_block.steps):
+                                if dep_label in (s.labels or []):
+                                    dep_step = s
+                                    break
+
+                            if not dep_step:
                                 raise PublishProcessingError(
                                     f"Dependency label '{dep_label}' not found in block '{dep_block.name}' "
                                     f"(instance: {dep_inst.name}). "
                                     f"Available labels: {[lbl for s in dep_block.steps for lbl in (s.labels or [])]}"
                                 )
-                        else:
-                            # Find step by name
-                            matching_steps = dep_block.find_all_steps(dep.step)
+
+                        elif dep_step_name and not dep_label:
+                            matching_steps = dep_block.find_all_steps(dep_step_name)
 
                             if len(matching_steps) == 0:
-                                logger.warning(f"Dependency step {dep.step} not found in block {dep_block.name}")
+                                logger.warning(f"Dependency step {dep_step_name} not found in block {dep_block.name}")
                                 continue
                             elif len(matching_steps) > 1:
-                                # Multiple steps found - this is an error without label
-                                from .exceptions import PublishProcessingError
                                 raise PublishProcessingError(
-                                    f"Ambiguous dependency: found {len(matching_steps)} steps named '{dep.step}' "
+                                    f"Ambiguous dependency: found {len(matching_steps)} steps named '{dep_step_name}' "
                                     f"in block '{dep_block.name}' (instance: {dep_inst.name}). "
                                     f"Please specify 'label' in depends_on to identify the correct step."
                                 )
@@ -336,21 +341,6 @@ class Runner:
             steps_by_key: dict,
             all_keys: list
     ) -> list:
-        """
-        Sort steps using Kahn's algorithm.
-
-        Args:
-            constraints: Dict mapping key -> set of keys that must come after
-            steps_by_key: Dict mapping key -> list of (instance, step, block, idx)
-            all_keys: List of all step keys
-
-        Returns:
-            List of step keys in execution order
-
-        Raises:
-            StepOrderError: If a cycle is detected
-        """
-        # Calculate in-degrees properly
         in_degree = {k: 0 for k in all_keys}
         for after, befores in constraints.items():
             if after not in in_degree:
@@ -362,7 +352,6 @@ class Runner:
         logger.debug(f"Topological sort: {len(all_keys)} keys, constraints: {sum(len(v) for v in constraints.values())}")
         logger.debug(f"Initial in-degrees: {[(k, v) for k, v in in_degree.items() if v > 0]}")
 
-        # Start with keys that have no prerequisites
         queue = deque([k for k in all_keys if in_degree[k] == 0])
         result = []
         processed = set()
@@ -375,7 +364,6 @@ class Runner:
             processed.add(current)
             result.append(current)
 
-            # Find keys that depend on current (current is in their befores list)
             for after, befores in constraints.items():
                 if current in befores and after not in processed:
                     in_degree[after] -= 1
@@ -385,7 +373,6 @@ class Runner:
         if len(result) != len(all_keys):
             unprocessed = set(all_keys) - processed
             
-            # Collect conflicting step names
             bad_steps = set()
             for k in unprocessed:
                 if k in steps_by_key:
@@ -402,8 +389,6 @@ class Runner:
             )
 
         return result
-
-    # ==================== Execution Plan Building ====================
 
     def _get_instance_blocks(self, block_name: str) -> dict[str, Block]:
         """Get blocks with the given name from all instances."""
@@ -422,7 +407,6 @@ class Runner:
             step_class,
             order: int
     ) -> Step:
-        """Create or restore an auto-generated step (start/end block)."""
         step_id = self._get_id_from_plan(order)
         step = Step.for_class(step_class, order=order, id=step_id)
         return step
@@ -432,53 +416,21 @@ class Runner:
             block_name: str,
             order_counter: itertools.count
     ) -> list[PlanItem]:
-        """
-        Build the execution plan for a single block.
-
-        Args:
-            block_name: Name of the block
-            order_counter: Counter for step ordering
-
-        Returns:
-            List of (step, instances, block) tuples
-        """
         plan_items = []
         instance_blocks = self._get_instance_blocks(block_name)
 
         if not instance_blocks:
             return plan_items
 
-        # Validate: check for duplicate labels within each instance's block
-        for inst_name, block in instance_blocks.items():
-            label_to_steps = {}  # label -> list of (step_name, step_index)
-            for idx, step in enumerate(block.steps):
-                for lbl in (step.labels or []):
-                    if lbl not in label_to_steps:
-                        label_to_steps[lbl] = []
-                    label_to_steps[lbl].append((step.name, idx))
-            
-            # Check for duplicates
-            for lbl, step_list in label_to_steps.items():
-                if len(step_list) > 1:
-                    from .exceptions import PublishProcessingError
-                    step_info = ", ".join([f"'{name}' (index {idx})" for name, idx in step_list])
-                    raise PublishProcessingError(
-                        f"Duplicate label '{lbl}' found in block '{block_name}' "
-                        f"(instance: {inst_name}). Steps with this label: {step_info}. "
-                        f"Labels must be unique within an instance's block."
-                    )
-
         ref_block = next(iter(instance_blocks.values()))
         all_instances = list(self.session.iter_instances())
 
-        # Add start block step
         start_step = self._create_auto_step(
             self._get_edge_step_class('StartBlockStep'),
             next(order_counter)
         )
         plan_items.append((start_step, all_instances, ref_block))
 
-        # Build step graph and sort
         constraints, steps_by_key, all_keys = self._build_step_graph(
             block_name, instance_blocks
         )
@@ -486,33 +438,25 @@ class Runner:
             constraints, steps_by_key, all_keys
         )
 
-        # Convert to plan items
         for key in sorted_keys:
             step_data = steps_by_key[key]
             if not step_data:
                 continue
-
-            # Get step info from first entry
             instance, step, block, step_idx = step_data[0]
 
-            # Determine which instances have this step
             if step.is_session_step:
-                # Session step: all instances that have this block
                 step_instances = [
                     self.session.get_instance_by_name(inst_name)
                     for inst_name in instance_blocks.keys()
                 ]
             else:
-                # Instance step: only the specific instance
                 step_instances = [instance]
 
-            # Set order
             step.order = next(order_counter)
             step.block_order = step_idx
 
             plan_items.append((step, step_instances, block))
 
-        # Add end block step
         end_step = self._create_auto_step(
             self._get_edge_step_class('EndBlockStep'),
             next(order_counter)
@@ -522,12 +466,9 @@ class Runner:
         return plan_items
 
     def _get_edge_step_class(self, name: str):
-        """Get edge step class by name."""
-        from ..chips.publish_steps.common import edge_step
         return getattr(edge_step, name)
 
     def _store_plan_order(self, plan: PlanType) -> None:
-        """Store plan order in context for resumption support."""
         for step, instances, block in plan:
             step_data = {
                 'id': step.id,
@@ -536,45 +477,41 @@ class Runner:
             self.ctx.set_step_value(step, **step_data)
 
     def _get_id_from_plan(self, step_order: int) -> str | None:
-        """Restore step ID from saved plan if available."""
         saved_step = self.session.get_value('running_plan', {}).get(str(step_order))
         if saved_step:
             return saved_step['id']
         return None
 
-    def build_execution_plan(self) -> PlanType:
-        """
-        Build the complete execution plan.
+    def find_step_for_instance(
+            self,
+            instance: PublishInstance,
+            block_name: str,
+            step_name: str
+    ) -> tuple[Block, Step] | tuple[None, None]:
+        for block in self._blocks_map.get(instance.id, []):
+            if block.name == block_name:
+                step = block.find_step(step_name)
+                if step is not None:
+                    return block, step
+        raise NameError(
+            f"Step '{step_name}' not found in block '{block_name}'"
+        )
 
-        Returns:
-            List of (step, instances, block) tuples in execution order
-        """
+    def build_execution_plan(self) -> PlanType:
         plan: PlanType = []
         order_counter = itertools.count(1)
 
-        # Get global block order
         block_order = self._get_global_block_order()
 
         for block_name in block_order:
             block_plan = self._build_block_plan(block_name, order_counter)
             plan.extend(block_plan)
 
-        # Store order metadata
         self._store_plan_order(plan)
 
         return plan
 
-    # ==================== Execution ====================
-
     def run(self, dry_run: bool = False, reset: bool = False, **kwargs) -> None:
-        """
-        Execute the plan.
-
-        Args:
-            dry_run: If True, only print the plan without executing
-            reset: If True, reset step statuses before running
-            **kwargs: Additional arguments passed to step executors
-        """
         plan = self.build_execution_plan()
 
         if dry_run:
@@ -586,7 +523,6 @@ class Runner:
             self.ctx.reset()
 
         for step, instances, block in plan:
-            # Skip completed steps
             if self.ctx.is_step_success(step):
                 logger.debug('Skip done step #%s %s', step.order, step)
                 continue
@@ -594,7 +530,6 @@ class Runner:
             logger.debug('Run step #%s %s', step.order, step)
 
             if step.is_session_step:
-                # Session step: execute once for all instances
                 with self.ctx(instances, block, step):
                     step_impl = step.get_execution_class()
                     try:
@@ -605,7 +540,6 @@ class Runner:
                         step_impl.rollback(self.ctx)
                         raise
             else:
-                # Instance step: execute per instance
                 for inst in instances:
                     with self.ctx([inst], block, step):
                         step_impl = step.get_execution_class()
@@ -617,14 +551,11 @@ class Runner:
                             step_impl.rollback(self.ctx)
                             raise
 
-    # ==================== Visualization ====================
-
     def _print_execution_plan(
             self,
             plan: PlanType,
             context: ExecutionContext = None
     ) -> None:
-        """Print the execution plan to stdout."""
         print()
         print("=== EXECUTION PLAN (engine2) ".ljust(80, '='))
 
@@ -657,19 +588,3 @@ class Runner:
 
         print()
         print(f"{'=' * 80}")
-
-    def find_step_for_instance(
-            self,
-            instance: PublishInstance,
-            block_name: str,
-            step_name: str
-    ) -> tuple[Block, Step] | tuple[None, None]:
-        """Find a step for a specific instance."""
-        for block in self._blocks_map.get(instance.id, []):
-            if block.name == block_name:
-                step = block.find_step(step_name)
-                if step is not None:
-                    return block, step
-        raise NameError(
-            f"Step '{step_name}' not found in block '{block_name}'"
-        )

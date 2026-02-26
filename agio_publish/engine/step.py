@@ -106,10 +106,12 @@ class Step:
         """
         Return list of dependencies as (instance_name, step_name, label).
         Supports format: list of dicts with:
-        - 'instance' and 'step' keys (classic format)
-        - 'instance' and 'label' keys (dependency on any step with the label)
-        
-        Note: 'step' and 'label' are mutually exclusive - only one can be specified.
+        - 'instance' + 'step': find step by name in instance
+        - 'instance' + 'label': find last step with label in instance
+        - 'instance' + 'step' + 'label': find specific step with specific label (for disambiguation)
+
+        Note: 'step' and 'label' can be used together for disambiguation.
+        At least one of 'step' or 'label' is required.
         """
         dep = self.options.get("depends_on")
         if not dep:
@@ -134,23 +136,20 @@ class Step:
                     f"{self.__class__.__name__} has invalid depends_on dict format: {d!r}; "
                     f"'instance' is required"
                 )
-            
+
             has_step = 'step' in d and d['step'] is not None
             has_label = 'label' in d and d['label'] is not None
-            
-            if has_step and has_label:
-                raise ValueError(
-                    f"{self.__class__.__name__} has invalid depends_on dict format: {d!r}; "
-                    f"'step' and 'label' are mutually exclusive, specify only one"
-                )
-            
+
             if not has_step and not has_label:
                 raise ValueError(
                     f"{self.__class__.__name__} has invalid depends_on dict format: {d!r}; "
-                    f"either 'step' or 'label' is required"
+                    f"either 'step' or 'label' is required (or both for disambiguation)"
                 )
-            
-            # Support both formats: with step or with label (not both)
+
+            # Support formats:
+            # - instance + step (classic)
+            # - instance + label (find last matching label)
+            # - instance + step + label (disambiguation)
             dependencies.append(DependOutputStep(**d))
         return dependencies
 

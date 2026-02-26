@@ -308,13 +308,30 @@ class GraphVisualizer:
             if deps:
                 safe_block = block.name.replace("-", "_")
                 node_id = f"{safe_block}_{step.name}_{step.order}"
-                
+
                 for dep in deps:
                     # Find the source node
+                    # Support both: by step name or by label
                     for s, _, b in plan:
-                        if b.name == dep.instance and s.name == dep.step:
+                        if b.name != dep.instance:
+                            continue
+                        
+                        # Match by step name or by label
+                        matched = False
+                        if dep.step and s.name == dep.step:
+                            # If label is also specified, check it matches
+                            if dep.label:
+                                if dep.label in (s.labels or []):
+                                    matched = True
+                            else:
+                                matched = True
+                        elif dep.label and dep.label in (s.labels or []):
+                            # Label-only match: take the last matching step
+                            matched = True
+                        
+                        if matched:
                             safe_src_block = b.name.replace("-", "_")
-                            src_id = f"{safe_src_block}_{dep.step}_{s.order}"
+                            src_id = f"{safe_src_block}_{s.name}_{s.order}"
                             lines.append(f"  {src_id} -> {node_id} [style=dashed, color=red];")
                             break
         

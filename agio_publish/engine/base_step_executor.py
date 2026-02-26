@@ -132,13 +132,18 @@ class BaseStepExecutor(ABC):
             task_map[inst.task].append(inst)
         return task_map
 
-    @property
-    def output_labels(self):
-        return self.options.get('output_labels')
+    def set_output(self, data: list|str, append=False):
+        if isinstance(data, str):
+            data = [data]
+        return self.context.set_instance_outputs(data, append=append, labels=self.output_labels)
 
     @property
-    def input_label(self):
-        return self.options.get('input_label')
+    def output_labels(self):
+        return self.options.get('labels')
+
+    # @property
+    # def input_label(self):
+    #     return self.options.get('input_label')
 
 
 class InstanceStepBase(BaseStepExecutor):
