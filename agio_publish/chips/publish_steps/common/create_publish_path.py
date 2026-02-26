@@ -52,6 +52,7 @@ class CreatePublishPathStep(InstanceStepBase):
                     output_file=solved_path
                 )
             )
+            self.logger.info('Publish path created: %s', solved_path)
         self.context.set_instance_data('solved_publish_path', solved_paths)
 
     def filter_template(self, path: Path, template_options: list[dict]) -> dict:
@@ -73,5 +74,5 @@ class CreatePublishPathStep(InstanceStepBase):
 
     def get_templates(self):
         all_templates = self.settings.get('agio_pipe.publish_templates')
-        template_list = {tmpl['name']: tmpl['path'] for tmpl in all_templates}
+        template_list = {tmpl.name: tmpl.path for tmpl in all_templates}
         return template_list

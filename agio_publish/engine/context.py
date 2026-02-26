@@ -258,23 +258,11 @@ class ExecutionContext:
                     if step:
                         if item['step_id'] == step.id:
                             return item['data']
-                            # [
-                            #     self.session.tempdir / path
-                            #     for path in item['data']
-                            # ]
                     elif label:
-                        if label in item.get('labels', []):
+                        if label in (item.get('labels') or []):
                             return item['data']
-                            #     [
-                            #     self.session.tempdir / path
-                            #     for path in item['data']
-                            # ]
                     else:
                         return item['data']
-                        #     [
-                        #     self.session.tempdir / path
-                        #     for path in item['data']
-                        # ]
         return None
 
     def get_outputs_by_instance_and_label(

@@ -1,10 +1,3 @@
-"""
-Runner for engine2.
-
-Main components:
-- Runner2: Orchestrates execution, builds the plan
-- Execution plan: Flat sequence of (step, instances, block) tuples
-"""
 from __future__ import annotations
 
 import itertools
@@ -29,7 +22,6 @@ from .exceptions import (
 
 logger = logging.getLogger(__name__)
 
-# Type aliases
 PlanItem: TypeAlias = tuple[Step, list[PublishInstance], Block]
 PlanType: TypeAlias = list[PlanItem]
 StepKeyItem: TypeAlias = tuple[PublishInstance, Step, Block]
@@ -274,8 +266,7 @@ class Runner:
                                 break
 
                     if not dep_inst:
-                        logger.warning(f"Dependency instance {dep.instance} not found")
-                        continue
+                        raise Exception(f"Dependency instance {dep.instance} not found")
 
                     # Case-insensitive block lookup
                     dep_block_name = None
@@ -288,13 +279,13 @@ class Runner:
                         dep_block = instance_blocks[dep_block_name]
 
                         # Check if label is specified in dependency
-                        dep_label = dep.label if hasattr(dep, 'label') else None
+                        dep_label = dep.input_label if hasattr(dep, 'input_label') else None
 
                         if dep_label:
                             # Find step by label (label can be in step's labels list)
                             dep_step = None
                             for s in dep_block.steps:
-                                if dep_label in (s.labels or []):
+                                if dep_label in (s.output_labels or []):
                                     dep_step = s
                                     break
 

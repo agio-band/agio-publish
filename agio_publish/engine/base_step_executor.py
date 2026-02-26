@@ -80,7 +80,9 @@ class BaseStepExecutor(ABC):
     @property
     def tempdir(self) -> Path:
         """Get the temp directory for this step."""
-        return self._get_generic_path() / 'temp'
+        path = self._get_generic_path() / 'temp'
+        path.mkdir(parents=True, exist_ok=True)
+        return path
 
     @property
     def output_dir(self) -> Path:
@@ -129,6 +131,14 @@ class BaseStepExecutor(ABC):
         for inst in self.context.session.iter_instances():
             task_map[inst.task].append(inst)
         return task_map
+
+    @property
+    def output_labels(self):
+        return self.options.get('output_labels')
+
+    @property
+    def input_label(self):
+        return self.options.get('input_label')
 
 
 class InstanceStepBase(BaseStepExecutor):
