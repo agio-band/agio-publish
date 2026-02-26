@@ -18,8 +18,8 @@ from agio.core.events import emit
 from agio_pipe.entities.version import AVersion
 from agio_pipe.publish.instance import PublishInstance
 from agio_pipe.publish.publish_session import PublishSession
-
 from .block import Block
+from .exceptions import RunnerSuspendedError, StepNotFoundError
 from .step import Step, StepStatus
 
 
@@ -44,8 +44,8 @@ class ExecutionContext:
 
     def __str__(self):
         if self._block and self._step:
-            return f"B:{self._block.name}/S:{self._step.name}"
-        return "<ExecutionContext2: not initialized>"
+            return f"(Block={self._block.name}, Step={self._step.name})"
+        return "not initialized"
 
     def __repr__(self):
         return f"<{self.__class__.__name__} {str(self)}>"
@@ -56,14 +56,12 @@ class ExecutionContext:
             block: Block,
             step: Step
     ) -> ExecutionContext:
-        """Set the current execution context."""
         self._instances = instances
         self._block = block
         self._step = step
         return self
 
     def __clear_objects(self):
-        """Clear current execution objects."""
         self._instances = None
         self._block = None
         self._step = None
@@ -73,7 +71,6 @@ class ExecutionContext:
         emit('pipe.publish.step_execute_begin', {'context': self})
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        """Exit execution context and update step status."""
         if isinstance(exc_val, RunnerSuspendedError):
             self.mark_step_suspended(self.current_step)
             return_value = False
@@ -92,47 +89,34 @@ class ExecutionContext:
         self.__clear_objects()
         return return_value
 
-    # ==================== Identity Properties ====================
-
     @property
     def session(self) -> PublishSession:
-        """Get the publish session."""
         return self._session
 
     @property
     def settings(self):
-        """Get session settings."""
         return self.session.settings
 
     @property
     def current_block(self) -> Block:
-        """Get the current block."""
         return self._block
 
     @property
     def current_step(self) -> Step:
-        """Get the current step."""
         return self._step
 
     @property
     def instances(self) -> list[PublishInstance]:
-        """Get list of instances for current execution."""
         return self._instances
 
     @property
     def current_instance(self) -> PublishInstance:
-        """
-        Get the current instance (for instance steps only).
-        Raises error for session steps.
-        """
         if self.current_step.is_session_step:
             raise ValueError(
                 "Current step is a session step, there is no single current instance. "
                 "Use 'instances' property to iterate over all instances."
             )
         return self._instances[0]
-
-    # ==================== Context Data Access ====================
 
     @property
     def session_data(self) -> dict:
@@ -146,6 +130,14 @@ class ExecutionContext:
             k: v for k, v in self.current_instance.data.items()
             if not k.startswith('_')
         }
+
+    def set_session_data(self, key: str, value: Any) -> None:
+        """Set global session context data."""
+        self.session_data[key] = value
+
+    def get_session_data(self, key: str, default: Any = None) -> Any:
+        """Get global session context data."""
+        return self.session_data.get(key, default)
 
     def set_instance_data(self, key: str, value: Any) -> None:
         """Set data for current instance (instance steps only)."""
@@ -172,14 +164,6 @@ class ExecutionContext:
             for inst in self._instances
         }
 
-    def set_session_data(self, key: str, value: Any) -> None:
-        """Set global session context data."""
-        self.session_data[key] = value
-
-    def get_session_data(self, key: str, default: Any = None) -> Any:
-        """Get global session context data."""
-        return self.session_data.get(key, default)
-
     def set_step_value(self, step: Step, **kwargs) -> None:
         """Set values for a step."""
         self.step_state[step.key].update(**kwargs)
@@ -188,22 +172,21 @@ class ExecutionContext:
         """Get a value for a step."""
         return self.step_state[step.key].get(key, default)
 
-    # ==================== Paths and Outputs ====================
-
-    def set_instance_outputs(
+    def set_instance_output(
             self,
-            output_data: list[str | Path],
+            output_files: Union[str, Path, list[str | Path]],
             append: bool = False,
-            labels: Union[list[str]|str] = None
+            tags: Union[list[str]|str] = None
     ) -> None:
         """
         Set output files for the current step.
         """
         if self.current_step.is_session_step:
             raise Exception('Session step cannot add instance outputs individually')
-
+        if isinstance(output_files, str|Path):
+            output_files = [output_files]
         save_data = []
-        for path in output_data:
+        for path in output_files:
             path = Path(path)
             if path.is_absolute():
                 if not path.is_relative_to(self.session.tempdir):
@@ -212,105 +195,98 @@ class ExecutionContext:
                 raise OSError(f'File not exists or is not a file: {path}')
             save_data.append(path)
 
-        if labels:
-            if isinstance(labels, str):
-                labels = [labels]
+        if tags and isinstance(tags, str):
+            tags = [tags]
 
         output_list = self.current_instance.get_value('_outputs', [])
         for item in output_list:
             if item['step_id'] == self.current_step.id:
                 if append:
                     item['data'].extend(save_data)
-                    item.setdefault('labels', [])
-                    item['labels'].extend(labels)
+                    item.setdefault('tags', [])
+                    item['tags'].extend(tags)
                 else:
                     item['data'] = save_data
-                    item['labels'] = labels
+                    item['tags'] = tags
                 break
         else:
             output_list.append({
                 'step_name': self.current_step.name,
                 'step_id': self.current_step.id,
                 'data': save_data,
-                'labels': labels
+                'tags': tags
             })
 
         self.current_instance.set_value('_outputs', output_list)
 
-    def get_instance_outputs(
+    def get_instance_output(
             self,
             instance: PublishInstance = None,
             step: Step = None,
-            label: str = None
+            tag: str = None
     ) -> list[Path] | None:
         """
-        Get output files for an instance. Latest, by step or by label.
+        Get output files for an instance. Latest, by step or by tag.
         """
-        if step and label:
-            raise ValueError("Cannot specify both 'step' and 'label' arguments. Use one or the other.")
+        if step and tag:
+            raise ValueError("Cannot specify both 'step' and 'tag' arguments. Use one or the other.")
 
         instance = instance or self.current_instance
 
         for inst in self._instances:
             if inst.id == instance.id:
-                output_list = inst.get_value('_outputs', [])
+                output_list = inst.get_value('_outputs', ())
                 for item in reversed(output_list):
-                    if step:
-                        if item['step_id'] == step.id:
-                            return item['data']
-                    elif label:
-                        if label in (item.get('labels') or []):
-                            return item['data']
-                    else:
-                        return item['data']
-        return None
+                    step_match = (step and item['step_id'] == step.id) or step is None
+                    tag_match = (tag and tag in (item.get('tags') or ())) or tag is None
+                    if step_match and tag_match:
+                        return item
+        raise StepNotFoundError
 
-    def get_outputs_by_instance_and_label(
-            self,
-            instance_name: str,
-            label: str
-    ) -> list[Path] | None:
-        """
-        Get output files from a specific instance by label.
-        
-        This is useful for steps that need to access outputs from another
-        instance based on a label (e.g., thumbnail depending on review's
-        review_raw_images label).
-        
-        Args:
-            instance_name: Name of the instance to get outputs from
-            label: Label to search for in the instance's outputs
-            
-        Returns:
-            List of Path objects for the output files, or None if not found
-        """
-        # Find the instance by name (case-insensitive)
-        target_instance = None
-        for inst in self.session.iter_instances():
-            if inst.name.lower() == instance_name.lower():
-                target_instance = inst
-                break
-        
-        if not target_instance:
-            return None
-        
-        output_list = target_instance.get_value('_outputs', [])
-        for item in reversed(output_list):
-            if label in item.get('labels', []):
-                return item['data']
-        
-        return None
+    # def get_outputs_by_instance_and_label(
+    #         self,
+    #         instance_name: str,
+    #         label: str
+    # ) -> list[Path] | None:
+    #     """
+    #     Get output files from a specific instance by label.
+    #
+    #     This is useful for steps that need to access outputs from another
+    #     instance based on a label (e.g., thumbnail depending on review's
+    #     review_raw_images label).
+    #
+    #     Args:
+    #         instance_name: Name of the instance to get outputs from
+    #         label: Label to search for in the instance's outputs
+    #
+    #     Returns:
+    #         List of Path objects for the output files, or None if not found
+    #     """
+    #     # Find the instance by name (case-insensitive)
+    #     target_instance = None
+    #     for inst in self.session.iter_instances():
+    #         if inst.name.lower() == instance_name.lower():
+    #             target_instance = inst
+    #             break
+    #
+    #     if not target_instance:
+    #         return None
+    #
+    #     output_list = target_instance.get_value('_outputs', [])
+    #     for item in reversed(output_list):
+    #         if label in item.get('labels', []):
+    #             return item['data']
+    #
+    #     return None
 
     def get_instance_result(
             self,
             instance: PublishInstance = None
     ) -> AVersion:
-        """Get the result version for an instance."""
         instance = instance or self.current_instance
         return instance.get_results()
 
-    def collect_results(self) -> list[dict]:
-        """Collect results from all instances."""
+    def collect_results(self) -> list[AVersion]:
         result = []
         for inst in self.instances:
             result.append({
@@ -319,7 +295,6 @@ class ExecutionContext:
             })
         return result
 
-    # ==================== Instance Options Management ====================
 
     def _get_instance_block(self, instance: PublishInstance, block_name: str = None) -> Block | None:
         """
@@ -470,5 +445,3 @@ class ExecutionContext:
         return self.session.dump()
 
 
-# Import at end to avoid circular dependency
-from .exceptions import RunnerSuspendedError

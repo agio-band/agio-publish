@@ -19,7 +19,7 @@ class ValidateWorkfileStep(InstanceStepBase):
         - is valid JSON file
         - is saved (for DCC)
         """
-        src = self.context.current_instance.sources[0]
+        src = self.get_instance_sources()[0]
         try:
             with Path(src).open() as f:
                 json.load(f)

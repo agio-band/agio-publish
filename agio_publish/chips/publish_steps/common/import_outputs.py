@@ -21,9 +21,10 @@ class ImportOutputsStep(InstanceStepBase):
     Example config:
         - name: import_outputs
           options:
-            depends_on:
-              - instance: review
-                label: review_raw_images
+            inputs:
+              - instance: instance_name
+                step: step_name
+                tag: tag_name
     """
     name = "import_outputs"
 
@@ -31,49 +32,15 @@ class ImportOutputsStep(InstanceStepBase):
         """
         Execute the import: find source files by instance+label and import them.
         """
-        deps = self.get_depend_steps()
-        if not deps:
-            self.logger.warning("No dependencies specified for import_outputs")
-            return
-        
         # Get hardlinks option (default True)
         hardlinks = self.options.get('hardlinks', True)
-        
-        imported_paths = []
-        
-        for dep in deps:
-            if not dep.label:
-                self.logger.warning(f"Dependency must specify a label: {dep}")
-                continue
-            
-            # Get outputs from the specified instance by label
-            source_paths = self.context.get_outputs_by_instance_and_label(
-                dep.instance, 
-                dep.label
-            )
-            
-            if not source_paths:
-                self.logger.warning(
-                    f"No outputs found with label '{dep.label}' from instance '{dep.instance}'"
-                )
-                continue
-            
-            # Import each file
-            for source_path in source_paths:
-                # Convert to absolute path if relative
-                if not Path(source_path).is_absolute():
-                    source_path = self.context.session.tempdir / source_path
-                
-                imported_path = self.import_files(Path(source_path), hardlinks=hardlinks)
-                if imported_path:
-                    imported_paths.append(imported_path)
-        
-        if imported_paths:
-            self.logger.info(f"Imported {len(imported_paths)} file(s)")
-            # Set as outputs for this step
-            self.context.set_instance_outputs(imported_paths)
-        else:
-            self.logger.warning("No files were imported")
+        inputs = self.collect_inputs()
+
+        for inp in inputs:
+            ...
+
+    def collect_inputs(self):
+        return []
 
     def import_files(self, source_path: Path, hardlinks: bool = True) -> Path | None:
         """
@@ -95,13 +62,7 @@ class ImportOutputsStep(InstanceStepBase):
         if not source_path.is_file():
             self.logger.error(f"Source path is not a file: {source_path}")
             return None
-        
-        # Create destination path in temp directory
-        dest_path = self.tempdir / source_path.name
-        
-        # Ensure temp directory exists
-        self.tempdir.mkdir(parents=True, exist_ok=True)
-        
+        dest_path = self.output_dir / source_path.name
         try:
             if hardlinks:
                 # Create hard link

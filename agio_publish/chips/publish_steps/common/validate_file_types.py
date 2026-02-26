@@ -5,27 +5,27 @@ from pathlib import Path
 
 from agio.core import chips
 from agio_publish.engine.base_step_executor import InstanceStepBase
-from agio_publish import exceptions as ex
-
 
 logger = logging.getLogger(__name__)
+
 
 @chips.register(collection_name='publish_steps')
 class ValidateFileTypesStep(InstanceStepBase):
     name = "validate_file_types"
 
     def execute(self, **kwargs) -> None:
-        src = self.context.current_instance.sources
+        src = self.get_instance_sources()
         self.logger.debug(f"Source items count: {len(src)} ({src})")
-        ftypes = self.options.get("file_types", ())
-        if ftypes:
-            ftypes = [t.strip('.') for t in ftypes]
+        file_types = self.options.get("file_types", ())
+        if file_types:
+            file_types = [t.strip('.').lower() for t in file_types]
             for file in src:
-                if Path(file).suffix.strip('.') not in ftypes:
-                    raise TypeError(f"File type '{file}' is not supported")
-        mtypes = self.options.get("file_mimetypes", ())
-        if mtypes:
+                file = Path(file)
+                if file.suffix.strip('.').lower() not in file_types:
+                    raise TypeError(f"File type '{file.name}' is not supported")
+        mime_types = self.options.get("file_mimetypes", ())
+        if mime_types:
             for file in src:
                 file_mime_type = mimetypes.guess_type(file)[0]
-                if not any(fnmatch(file_mime_type, pat) for pat in mtypes):
-                    raise TypeError(f"File mimetype '{file_mime_type}' is not supported")
+                if not any(fnmatch(file_mime_type, pat) for pat in mime_types):
+                    raise TypeError(f"File {file} with mimetype '{file_mime_type}' is not supported")

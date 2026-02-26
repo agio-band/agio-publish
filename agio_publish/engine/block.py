@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from weakref import ref
 
 from agio.tools import app
+from .base_step_executor import BaseStepExecutor
 
 if TYPE_CHECKING:
     from agio_pipe.publish.instance import PublishInstance
@@ -54,9 +55,9 @@ class Block:
             instance: PublishInstance | None = None
     ):
         self.name = name
-        self._instance = None
-        if instance:
-            self.set_instance(instance)
+        self._instance = ref(instance)
+        # if instance:
+        #     self.set_instance(instance)
         self.steps = []
 
         for s in steps:
@@ -69,20 +70,16 @@ class Block:
         if not self.steps:
             raise EmptyBlockError(f"Empty block {self.name}")
 
-    def set_instance(self, instance: PublishInstance):
-        """Set the instance for this block."""
-        self._instance = ref(instance)
-
-    @property
-    def instance(self) -> PublishInstance | None:
-        """Get the instance for this block."""
-        return self._instance() if self._instance else None
-
     def __str__(self):
         return self.name
 
     def __repr__(self) -> str:
         return f'<Block {self.name}>'
+
+    @property
+    def instance(self) -> PublishInstance | None:
+        """Get the instance for this block."""
+        return self._instance() if self._instance else None
 
     def _value_to_step(self, value: Step | dict) -> Step:
         """Convert a dict or Step object to a Step."""
@@ -98,31 +95,14 @@ class Block:
                 if not app.filter_by_name_and_group(app_names, app_groups):
                     raise SkipStepException
 
-            # Determine step type from the executor class attribute
-            step_type = StepType.INSTANCE  # Default
-            step_name = value.get('name')
-
-            if step_name:
-                try:
-                    from .base_step_executor import BaseStepExecutor
-                    executor_class = BaseStepExecutor.get_by_name(step_name)
-                    # Get step type from class attribute
-                    if getattr(executor_class, 'session', False):
-                        step_type = StepType.SESSION
-                    else:
-                        step_type = StepType.INSTANCE
-                except NameError:
-                    # Class not found, will be handled later
-                    pass
-
-            # Handle labels: support both 'label' (string) and 'labels' (list)
-            labels = value.pop('labels', None)
-            single_label = value.pop('label', None)
-            if single_label and not labels:
-                labels = [single_label]
-            
-            # Create step with determined type
-            step = Step(**value, step_type=step_type, labels=labels)
+            step_name = value.pop('name')
+            executor_class = BaseStepExecutor.get_by_name(step_name)
+            # Get step type from class attribute
+            if getattr(executor_class, '_is_session_step', False):
+                step_type = StepType.SESSION
+            else:
+                step_type = StepType.INSTANCE
+            step = Step(**value, step_type=step_type)
             return step
         else:
             raise TypeError(f"Step {value} is not a Step or dict")

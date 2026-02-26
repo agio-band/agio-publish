@@ -1,8 +1,8 @@
-from agio.core import chips
+# from agio.core import chips
 from agio_publish.engine.base_step_executor import BaseStepExecutor
 
 
-@chips.register(collection_name='publish_steps')
+# @chips.register(collection_name='publish_steps') # uncomment to activate example chip
 class ExampleStep(BaseStepExecutor):
     name = "example_step"
 
@@ -18,7 +18,7 @@ class ExampleStep(BaseStepExecutor):
         # product = current_instance.product
         # path_to_save = self.output_dir
         # temp_dir = self.tempdir
-        # inputs = self.context
+        # inputs = self.get_inputs()
 
 
 

@@ -3,12 +3,12 @@ Exceptions for engine2.
 """
 
 
-class Engine2Error(Exception):
+class EngineError(Exception):
     """Base exception for engine2 errors."""
     pass
 
 
-class ExecutionPlanError(Engine2Error):
+class ExecutionPlanError(EngineError):
     """Error building or executing the execution plan."""
     pass
 
@@ -28,26 +28,29 @@ class CycleDetectedError(ExecutionPlanError):
     pass
 
 
-class EmptyBlockError(Engine2Error):
+class EmptyBlockError(EngineError):
     """A block has no steps."""
     pass
 
 
-class RunnerSuspendedError(Engine2Error):
+class RunnerSuspendedError(EngineError):
     """Execution was suspended (user requested pause)."""
     pass
 
 
-class SkipStepException(Exception):
+class SkipStepException(EngineError):
     """Exception to skip a step during execution."""
     pass
 
 
-class DependencyError(Engine2Error):
+class StepNotFoundError(EngineError):
+    pass
+
+class DependencyError(EngineError):
     """Error resolving step dependencies."""
     pass
 
 
-class PublishProcessingError(Engine2Error):
+class PublishProcessingError(EngineError):
     """General processing error during publish execution."""
     pass

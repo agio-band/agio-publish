@@ -12,10 +12,13 @@ class ValidateSourcesStep(InstanceStepBase):
     name = "validate_sources"
 
     def execute(self, **kwargs) -> None:
-        src = self.context.current_instance.sources
+        src = self.get_instance_sources()
         self.logger.debug(f"Source items count: {len(src)} ({src})")
         if not src and self.options.get("required", True):
             raise ex.StepInputValueError("No input source items")
+        for item in src:
+            if not item.strip():
+                raise ex.ValidationError(f"Source item {item!r} is empty")
         if fixed_count := self.options.get("exact_count"):
             if len(src) != fixed_count:
                 raise ex.ValidationError(f"Expected {fixed_count} items, got {len(src)}")
@@ -25,9 +28,6 @@ class ValidateSourcesStep(InstanceStepBase):
         if max_count := self.options.get("max_count") is not None:
             if len(src) > max_count:
                 raise ex.ValidationError(f"Expected at most {max_count} items, got {len(src)}")
-        for item in src:
-            if not item.strip():
-                raise ex.ValidationError(f"Source item {item!r} is empty")
 
 
 

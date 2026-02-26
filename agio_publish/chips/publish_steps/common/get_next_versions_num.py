@@ -1,7 +1,9 @@
 import logging
+from collections import defaultdict
 
 from agio.core import chips
 from agio_pipe.entities.version import AVersion
+from agio_pipe.publish.instance import PublishInstance
 from agio_publish.engine.base_step_executor import SessionStepBase
 
 logger = logging.getLogger(__name__)
@@ -16,14 +18,15 @@ class GetNextVersionsStep(SessionStepBase):
         for task, instances in self.map_instances_by_tasks().items():
             versions = []
             for inst in instances:
+                inst: PublishInstance
                 next_v = AVersion.get_next_version_number(inst.product.id)
                 if not align:
-                    inst.data['version'] = next_v
-                    self.logger.info(f'Set instance version {self}: v{next_v}')
+                    inst.set_version(next_v)
+                    self.logger.info(f'Set instance version {inst.name}: v{next_v}')
                 else:
                     versions.append(next_v)
             if align:
                 max_version = max(versions)
-                self.logger.info(f'Set all instances version {self}: v{max_version}')
+                self.logger.info(f'Set all instances version: v{max_version}')
                 for inst in instances:
-                    inst.data['version'] = max_version
+                    inst.set_version(max_version)
