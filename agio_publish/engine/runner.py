@@ -12,7 +12,7 @@ from .context import ExecutionContext
 from .exceptions import (
     CycleDetectedError,
     RunnerSuspendedError,
-    PublishProcessingError
+    PublishProcessingError, DependencyError, BlockOrderError
 )
 from ..chips.publish_steps.common import edge_step
 from .step import Step
@@ -60,6 +60,8 @@ class Runner:
         for instance in self.session.iter_instances():
             instance_config = instance.product.type.get_config()
             for block_data in instance_config['blocks']:
+                if not block_data.get('steps'):
+                    raise PublishProcessingError(f'Empty block detected! {block_data["name"]}')
                 block = Block(**block_data, instance=instance)
                 for i, step in enumerate(block.steps):
                     block_data['steps'][i]['id'] = step.id
