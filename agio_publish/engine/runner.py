@@ -542,14 +542,14 @@ class Runner:
 
             mode = 'S' if step.is_session_step else 'I'
 
-            dep_info = outputs =""
+            dep_info = out_info =""
             deps = step.get_dependencies()
             if deps:
                 dep_strs = [str(dep) for dep in deps]
-                dep_info = f"| IN:  {', '.join(dep_strs)} "
+                dep_info = f"|  IN: {', '.join(dep_strs)} "
             output_tags = step.get_output_tags()
             if output_tags:
-                outputs = f"| OUT: {', '.join(output_tags)}"
+                out_info = f"| OUT: {', '.join(output_tags)}"
             inst_names = ", ".join(i.name for i in instances)
 
             status = ''
@@ -559,7 +559,7 @@ class Runner:
             print(
                 f"#{step.order:03d} [{mode}] {step.name:<25} "
                 f"[{inst_names:<{max_w}}]{status} {dep_info}"
-                f"{outputs}"
+                f"{out_info}"
             )
 
         print()

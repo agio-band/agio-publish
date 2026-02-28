@@ -1,9 +1,3 @@
-"""
-Block class for engine2.
-
-A Block contains a sequence of steps that are executed together.
-Blocks can have multiple instances of the same step (both instance and session steps).
-"""
 from __future__ import annotations
 
 import logging
@@ -12,27 +6,13 @@ from weakref import ref
 
 from agio.tools import app
 from .base_step_executor import BaseStepExecutor
+from .exceptions import EmptyBlockError, SkipStepException
 
 if TYPE_CHECKING:
     from agio_pipe.publish.instance import PublishInstance
     from .step import Step
 
 logger = logging.getLogger(__name__)
-
-
-class BlockError(Exception):
-    """Base exception for block-related errors."""
-    pass
-
-
-class EmptyBlockError(BlockError):
-    """Raised when a block has no steps."""
-    pass
-
-
-class StepDuplicationError(BlockError):
-    """Raised when a step is duplicated in a block (when not allowed)."""
-    pass
 
 
 class Block:
@@ -56,8 +36,6 @@ class Block:
     ):
         self.name = name
         self._instance = ref(instance)
-        # if instance:
-        #     self.set_instance(instance)
         self.steps = []
 
         for s in steps:
@@ -78,11 +56,9 @@ class Block:
 
     @property
     def instance(self) -> PublishInstance | None:
-        """Get the instance for this block."""
         return self._instance() if self._instance else None
 
     def _value_to_step(self, value: Step | dict) -> Step:
-        """Convert a dict or Step object to a Step."""
         from .step import Step, StepType
 
         if isinstance(value, Step):
@@ -108,19 +84,10 @@ class Block:
             raise TypeError(f"Step {value} is not a Step or dict")
 
     def add_step(self, step: dict | Step) -> None:
-        """Add a step to the block."""
         step = self._value_to_step(step)
-        # Duplicates are allowed in engine2
         self.steps.append(step)
 
     def find_step(self, name: str, index: int = 0) -> Step | None:
-        """
-        Find a step by name.
-
-        Args:
-            name: Step name to find
-            index: Which occurrence to return (0 = first)
-        """
         count = 0
         for step in self.steps:
             if step.name == name:
@@ -130,25 +97,17 @@ class Block:
         return None
 
     def find_all_steps(self, name: str) -> list[Step]:
-        """Find all steps with the given name."""
         return [step for step in self.steps if step.name == name]
 
     def get_session_steps(self) -> list[Step]:
-        """Get all session steps in this block."""
         return [step for step in self.steps if step.is_session_step]
 
     def get_instance_steps(self) -> list[Step]:
-        """Get all instance steps in this block."""
         return [step for step in self.steps if step.is_instance_step]
 
     def get_step_order(self, step: Step) -> int:
-        """Get the position of a step in the block."""
         try:
             return self.steps.index(step)
         except ValueError:
             return -1
 
-
-class SkipStepException(Exception):
-    """Exception to skip a step during block creation."""
-    pass

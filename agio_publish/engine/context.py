@@ -1,11 +1,3 @@
-"""
-Execution context for engine2.
-
-Manages state during execution including:
-- Current block, step, and instances
-- Step outputs and results
-- Step status tracking
-"""
 from __future__ import annotations
 
 import traceback
@@ -25,13 +17,12 @@ from .step import Step, StepStatus
 
 class ExecutionContext:
     """
-    Execution context for engine2.
+    Execution context for publish engine
 
-    Provides access to:
-    - Current execution state (block, step, instances)
-    - Session and instance data
-    - Step outputs and results
-    - Step status tracking
+    - current execution state (block, step, instances)
+    - session and instance data
+    - step outputs and results
+    - step status tracking
     """
 
     def __init__(self, session: PublishSession, blocks_map: dict[str, list[Block]]):
@@ -67,7 +58,7 @@ class ExecutionContext:
         self._step = None
 
     def __enter__(self):
-        """Enter execution context."""
+        """Enter execution context"""
         emit('pipe.publish.step_execute_begin', {'context': self})
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -120,31 +111,25 @@ class ExecutionContext:
 
     @property
     def session_data(self) -> dict:
-        """Read/Write access to global session context."""
         return self._session.data.get('context', {})
 
     @property
     def current_instance_data(self) -> dict:
-        """Read/Write access to current instance data (instance steps only)."""
         return {
             k: v for k, v in self.current_instance.data.items()
             if not k.startswith('_')
         }
 
     def set_session_data(self, key: str, value: Any) -> None:
-        """Set global session context data."""
         self.session_data[key] = value
 
     def get_session_data(self, key: str, default: Any = None) -> Any:
-        """Get global session context data."""
         return self.session_data.get(key, default)
 
     def set_instance_data(self, key: str, value: Any) -> None:
-        """Set data for current instance (instance steps only)."""
         self.current_instance.data[key] = value
 
     def set_instances_data(self, key: str, value: Any) -> None:
-        """Set data for all instances (session steps)."""
         if not self.current_step.is_session_step:
             raise ValueError(
                 f"Step '{self.current_step.name}' is not a session step. "
@@ -154,32 +139,28 @@ class ExecutionContext:
             inst.data[key] = value
 
     def get_instance_data(self, key: str, default=None) -> Any:
-        """Get data for current instance."""
         return self.current_instance.data.get(key, default)
 
     def get_instances_data(self, key: str, default=None) -> dict:
-        """Get data for all instances."""
         return {
             inst: inst.data.get(key, default)
             for inst in self._instances
         }
 
     def set_step_value(self, step: Step, **kwargs) -> None:
-        """Set values for a step."""
         self.step_state[step.key].update(**kwargs)
 
     def get_step_value(self, step: Step, key: str, default=None) -> Any:
-        """Get a value for a step."""
         return self.step_state[step.key].get(key, default)
 
-    def set_instance_output(
+    def set_step_output(
             self,
             output_files: Union[str, Path, list[str | Path]],
             append: bool = False,
             tags: Union[list[str]|str] = None
     ) -> None:
         """
-        Set output files for the current step.
+        Set instance output files for the current step. It is intermediate results
         """
         if self.current_step.is_session_step:
             raise Exception('Session step cannot add instance outputs individually')
@@ -222,26 +203,17 @@ class ExecutionContext:
     def get_instance_output(
             self,
             instance: inst.PublishInstance = None,
-            # step: Step = None,
             tags: list[str] = None
     ) -> list[Path] | None:
         """
-        Get output files for an instance. Latest, by step or by tag.
+        Get output files for an instance
         """
-        # if step and tags:
-        #     raise ValueError("Cannot specify both 'step' and 'tag' arguments. Use one or the other.")
-
-        # instance = instance or self.current_instance
-
         for inst_ in self._instances:
             if instance and inst_.id != instance.id:
                 continue
             output_list = inst_.get_value('_outputs', ())
             for item in reversed(output_list):
                 if set(tags).intersection(item.get('tags', [])):
-                # # step_match = (step and item['step_id'] == step.id) or step is None
-                # tag_match = (tags and tag in (item.get('tags') or ())) or tags is None
-                # if step_match and tag_match:
                     return item
         raise StepNotFoundError(f'Cant found output with tags {tags}')
 
@@ -263,20 +235,9 @@ class ExecutionContext:
 
 
     def _get_instance_block(self, instance: inst.PublishInstance, block_name: str = None) -> Block | None:
-        """
-        Get the block for a specific instance.
-
-        Args:
-            instance: Instance to get block for
-            block_name: Block name to find (defaults to current block)
-
-        Returns:
-            Block for the instance, or None if not found
-        """
         block_name = block_name or (self._block.name if self._block else None)
         if not block_name:
             return None
-
         blocks = self._blocks_map.get(block_name, [])
         for block in blocks:
             if block.instance and block.instance.id == instance.id:
@@ -289,68 +250,23 @@ class ExecutionContext:
             step_name: str,
             block_name: str = None
     ) -> dict | None:
-        """
-        Get options for a specific step of an instance.
-
-        This is useful for session steps that need to access instance-specific
-        configuration options.
-
-        Args:
-            instance: Instance to get options for
-            step_name: Name of the step to get options for
-            block_name: Block name to search in (defaults to current block)
-
-        Returns:
-            Options dict for the step, or None if step not found
-
-        Example:
-            # In a session step:
-            for inst in self.context.instances:
-                options = self.context.get_instance_options(inst, 'my_step')
-                if options:
-                    # Process instance-specific options
-                    pass
-        """
         block = self._get_instance_block(instance, block_name)
         if not block:
             return None
-
-        # Search for the step in the instance's block
-        # Note: there might be multiple steps with the same name
-        # Return options from the first matching step
         for step in block.steps:
             if step.name == step_name:
                 return step.options
-
         return None
 
     def get_all_instance_options(
             self,
             step_name: str
     ) -> dict[inst.PublishInstance, dict]:
-        """
-        Get options for a specific step from all instances.
-
-        Returns a mapping of instance -> options for the given step name.
-
-        Args:
-            step_name: Name of the step to get options for
-
-        Returns:
-            Dict mapping each instance to its options for the step
-
-        Example:
-            # In a session step:
-            options_map = self.context.get_all_instance_options('my_step')
-            for instance, options in options_map.items():
-                # Process each instance's options
-                pass
-        """
         result = {}
-        for inst in self._instances:
-            options = self.get_instance_options(inst, step_name)
+        for inst_ in self._instances:
+            options = self.get_instance_options(inst_, step_name)
             if options:
-                result[inst] = options
+                result[inst_] = options
         return result
 
     # ==================== Step Status Management ====================
@@ -367,7 +283,6 @@ class ExecutionContext:
             error: str,
             traceback_str: str
     ) -> None:
-        """Mark a step as failed."""
         self.step_state[step.key].update({
             "status": StepStatus.FAILED,
             "error": str(error),
@@ -377,37 +292,28 @@ class ExecutionContext:
         emit('pipe.publish.step_status_changed', {'context': self})
 
     def mark_step_suspended(self, step: Step) -> None:
-        """Mark a step as suspended."""
         self.step_state[step.key]['status'] = StepStatus.SUSPENDED
         emit('pipe.publish.step_status_changed', {'context': self})
 
     def mark_step_running(self, step: Step) -> None:
-        """Mark a step as running."""
         self.step_state[step.key].update({'status': StepStatus.RUNNING})
         emit('pipe.publish.step_status_changed', {'context': self})
 
     def _get_step_key(self, step: Step) -> str:
-        """Get a unique key for a step that doesn't require order to be set."""
-        # Use step.id as the primary key since it's unique
-        # Check if order is explicitly set (not None and > 0)
         if step.order is not None and step.order > 0:
             try:
                 return step.key
             except ValueError:
                 pass
-        # Fallback to id-based key
         return f"step:{step.id}"
 
     def get_step_status(self, step: Step) -> StepStatus:
-        """Get the status of a step."""
         return self.step_state[self._get_step_key(step)].get('status', StepStatus.PENDING)
 
     def is_step_success(self, step: Step) -> bool:
-        """Check if a step completed successfully."""
         return self.step_state[self._get_step_key(step)].get('status') == StepStatus.SUCCESS
 
     def reset(self) -> None:
-        """Reset step statuses (for re-running)."""
         keys_to_delete = ('status',)
         for step_key in self.step_state:
             for key in keys_to_delete:
@@ -415,11 +321,9 @@ class ExecutionContext:
 
     @property
     def step_state(self) -> dict:
-        """Get the step state dictionary."""
         return self.session.data['publish_state']
 
     def dump(self) -> None:
-        """Dump session state to disk."""
         return self.session.dump()
 
 

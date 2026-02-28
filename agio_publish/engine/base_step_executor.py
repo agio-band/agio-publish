@@ -141,7 +141,7 @@ class InstanceStepBase(BaseStepExecutor):
     def set_output(self, data: list|str, append=False):
         if isinstance(data, str):
             data = [data]
-        return self.context.set_instance_output(data, append=append, tags=self.output_tags)
+        return self.context.set_step_output(data, append=append, tags=self.output_tags)
 
     @property
     def output_tags(self):

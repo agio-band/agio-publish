@@ -1,6 +1,7 @@
 """
 Exceptions for engine2.
 """
+from __future__ import annotations
 
 
 class EngineError(Exception):
@@ -53,4 +54,14 @@ class DependencyError(EngineError):
 
 class PublishProcessingError(EngineError):
     """General processing error during publish execution."""
+    pass
+
+
+class BlockError(Exception):
+    """Base exception for block-related errors."""
+    pass
+
+
+class StepDuplicationError(BlockError):
+    """Raised when a step is duplicated in a block (when not allowed)."""
     pass

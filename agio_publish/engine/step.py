@@ -1,10 +1,3 @@
-"""
-Step classes for engine2.
-
-Two types of steps:
-- InstanceStep: executed individually for each instance (like single-step)
-- SessionStep: executed once for all instances together (like batch-strict-step)
-"""
 from __future__ import annotations
 
 import uuid
@@ -30,14 +23,6 @@ class StepType(StrEnum):
 
 
 class Step:
-    """
-    Represents a logical step in the execution plan.
-
-    Steps can be:
-    - InstanceStep: executed separately for each instance
-    - SessionStep: executed once for all instances together (cannot be split)
-    """
-
     def __init__(
             self,
             name: str,
@@ -46,7 +31,7 @@ class Step:
             id: str | None = None,
             status: StepStatus = StepStatus.PENDING,
             order: int = 0,
-            block_order: int = 0,  # Position within the block
+            block_order: int = 0,
             **kwargs
     ):
         self.name = name
@@ -54,8 +39,8 @@ class Step:
         self.options = options or {}
         self.id = id or str(uuid.uuid4())
         self.status = status
-        self.order = order  # Global order in execution plan
-        self.block_order = block_order  # Order within block
+        self.order = order
+        self.block_order = block_order
         self._kwargs = kwargs
 
         if not isinstance(options, (dict, type(None))):
@@ -99,28 +84,21 @@ class Step:
 
     @property
     def inputs(self) -> list[dict]:
-        """Get input tag dependencies: [{tag: 'name'}, ...]"""
         return self._kwargs.get('inputs', [])
 
     @property
     def outputs(self) -> list[dict]:
-        """Get output tags: [{tag: 'name'}, ...]"""
         return self._kwargs.get('outputs', [])
 
     def get_dependencies(self) -> list[str]:
-        """Get list of input tag names this step depends on."""
         return [inp['tag'] for inp in self.inputs if 'tag' in inp]
 
     def get_output_tags(self) -> list[str]:
-        """Get list of output tag names this step produces."""
         return [out['tag'] for out in self.outputs if 'tag' in out]
 
     @classmethod
-    def for_class(
-            cls,
-            step_class: type[BaseStepExecutor],
-            step_type: StepType = None,
-            options: dict | None = None,
+    def for_class(cls, step_class: type[BaseStepExecutor],
+            step_type: StepType = None, options: dict | None = None,
             **kwargs
     ) -> Step:
         if step_type is None:
