@@ -145,17 +145,20 @@ class InstanceStepBase(BaseStepExecutor):
 
     @property
     def output_tags(self):
-        out = self._kwargs.get('outputs')
+        out = self._kwargs.get('outputs', {})
         return [x['tag'] for x in out]
 
     @property
     def input_tags(self):
-        inp = self._kwargs.get('inputs')
+        inp = self._kwargs.get('inputs', {})
         return [x['tag'] for x in inp]
 
-    def get_inputs(self) -> list:
+    def get_inputs(self, current_instance: bool = False) -> list:
         """Get outputs from previous steps for the current instance."""
-        return self.context.get_instance_output(self.context.current_instance, tags=self.input_tags)
+        return self.context.get_instance_output(
+            self.context.current_instance if current_instance else None,
+            tags=self.input_tags
+        )
 
     def get_instance_sources(self):
         return self.context.current_instance.sources

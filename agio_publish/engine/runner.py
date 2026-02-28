@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import itertools
 import logging
 from collections import defaultdict, deque
 from typing import TypeAlias
 
 from agio_pipe.publish.instance import PublishInstance
 from agio_pipe.publish.publish_session import PublishSession
+from agio_publish.chips.publish_steps.common import edge_step
 from .block import Block
 from .context import ExecutionContext
 from .exceptions import (
@@ -14,7 +14,6 @@ from .exceptions import (
     RunnerSuspendedError,
     PublishProcessingError, DependencyError, BlockOrderError
 )
-from ..chips.publish_steps.common import edge_step
 from .step import Step
 
 logger = logging.getLogger(__name__)
@@ -210,8 +209,7 @@ class Runner:
             self,
             block_name: str,
             instance_steps: dict[str, list[Step]],
-            tag_producers: dict[str, list],
-            global_order_counter: itertools.count
+            tag_producers: dict[str, list]
     ) -> list[PlanItem]:
         """
         Phase 4: Sort steps within a block respecting dependencies and session barriers.
@@ -231,7 +229,6 @@ class Runner:
         Returns:
             List of (step, [instances], block) plan items
         """
-        from .block import Block
 
         plan = []
 
@@ -330,7 +327,6 @@ class Runner:
                 sorted_segment = self._topological_sort_segment(
                     segment_all_steps,
                     tag_producers,
-                    global_order_counter,
                     instance_order=instances_with_block
                 )
 
@@ -361,11 +357,11 @@ class Runner:
 
                 if session_step:
                     # Create a new step instance for the plan
+                    # Note: order will be assigned later by _assign_order_indices
                     session_step_copy = Step(
                         name=session_step.name,
                         step_type=session_step.step_type,
                         options=session_step.options,
-                        order=next(global_order_counter),
                         **{k: v for k, v in session_step._kwargs.items() if k != 'name'}
                     )
 
@@ -389,15 +385,13 @@ class Runner:
             self,
             steps_with_instances: list[tuple[Step, str]],
             tag_producers: dict[str, list],
-            global_order_counter: itertools.count,
             instance_order: list[str] = None
     ) -> list[tuple[Step, str]]:
         """
-        Topological sort of steps within a segment.
-        
-        Considers:
-        - Tag dependencies (inputs must come after matching outputs)
-        - Instance order (steps from same instance maintain relative order)
+        Topological sort of steps within a segment
+
+        - inputs must come after matching outputs
+        - steps from same instance maintain relative order
         
         Uses Kahn's algorithm for topological sort with cycle detection.
         
@@ -499,7 +493,7 @@ class Runner:
                         found_work = True
 
                         step, inst_id = key_to_step[key]
-                        step.order = next(global_order_counter)
+                        # Note: order will be assigned later by _assign_order_indices
                         result.append((step, inst_id))
 
                         # Reduce in-degree for dependents
@@ -526,31 +520,9 @@ class Runner:
         
         return result
 
-    def _add_auto_steps_to_plan(
-            self,
-            plan: list[PlanItem],
-            block_name: str,
-            global_order_counter: itertools.count
-    ) -> list[PlanItem]:
-        """
-        Phase 5: Add start_block and end_block session steps around each block.
-        
-        Args:
-            plan: Current plan items for this block
-            block_name: Name of the block
-            global_order_counter: Counter for order indices
-            
-        Returns:
-            Plan with auto steps added
-        """
-        from ..chips.publish_steps.common.edge_step import StartBlockStep, EndBlockStep
-        
+    def _add_auto_steps_to_plan(self, plan: list[PlanItem], block_name: str) -> list[PlanItem]:
         result = []
-        
-        # Get all instances for this block
         instances = list(self.session.iter_instances())
-        
-        # Find a block to use for context
         block = None
         for inst in instances:
             if inst.id in self._blocks_map:
@@ -560,58 +532,32 @@ class Runner:
                         break
             if block:
                 break
-        
         if not block:
-            # Create a synthetic block for auto steps
             block = Block(name=block_name, steps=[])
-        
-        # Add start_block
-        start_step = self._create_auto_step(StartBlockStep, order=next(global_order_counter))
+        start_step = self._create_auto_step(edge_step.StartBlockStep)
         result.append((start_step, instances, block))
-        
-        # Add existing plan items
         result.extend(plan)
-        
-        # Add end_block
-        end_step = self._create_auto_step(EndBlockStep, order=next(global_order_counter))
+        end_step = self._create_auto_step(edge_step.EndBlockStep)
         result.append((end_step, instances, block))
         
         return result
 
     def _validate_global_dependencies(
-            self,
-            plan: PlanType,
+            self, plan: PlanType,
             tag_producers: dict[str, list],
-            tag_consumers: dict[str, list]
+            tag_consumers: dict[str, list],
     ) -> None:
-        """
-        Phase 6: Validate that all tag dependencies can be satisfied.
-
-        Checks:
-        1. Every consumed tag has at least one producer
-        2. All producers come before consumers in the plan
-
-        Args:
-            plan: The execution plan
-            tag_producers: Tag producer registry
-            tag_consumers: Tag consumer registry
-
-        Raises:
-            DependencyError: If dependency cannot be satisfied
-        """
-        # Build a map of (step_name, instance_id) -> position in plan
+        # map of (step_name, instance_id) -> position in plan
         step_positions = {}
         for idx, (step, instances, block) in enumerate(plan):
             for inst in instances:
                 key = (step.name, inst.id)
                 step_positions[key] = idx
 
-        # Check each consumer
         for tag, consumers in tag_consumers.items():
             producers = tag_producers.get(tag, [])
 
             if not producers:
-                # No producer found for this tag
                 consumer_info = consumers[0] if consumers else None
                 if consumer_info:
                     instance_id, step, block_name = consumer_info
@@ -620,7 +566,7 @@ class Runner:
                         f"but no producer found in any instance"
                     )
 
-            # Check ordering: all producers must come before all consumers
+            # check ordering: all producers must come before all consumers
             producer_positions = []
             for prod_instance_id, prod_step, prod_block in producers:
                 key = (prod_step.name, prod_instance_id)
@@ -633,7 +579,7 @@ class Runner:
                 if key in step_positions:
                     consumer_positions.append(step_positions[key])
 
-            # Validate ordering
+            # validate ordering
             if producer_positions and consumer_positions:
                 max_producer_pos = max(producer_positions)
                 min_consumer_pos = min(consumer_positions)
@@ -644,83 +590,42 @@ class Runner:
                         f"Producer at position {max_producer_pos}, consumer at {min_consumer_pos}"
                     )
 
-    def _assign_order_indices(self, plan: PlanType) -> None:
-        """
-        Phase 7: Assign sequential order indices to all steps in the plan.
-        
-        Args:
-            plan: The execution plan (modified in place)
-        """
-        for idx, (step, instances, block) in enumerate(plan):
-            step.order = idx
-            # Also ensure step has an id for state tracking
-            if not step.id:
-                step.id = f"step_{idx}"
-
     def build_execution_plan(self) -> PlanType:
         """
         Build the complete execution plan from all instances.
-        
-        Algorithm:
-        1. Get ordered list of unique block names
-        2. Group steps by block and instance
-        3. Build global tag registry
-        4. For each block, sort steps respecting dependencies
-        5. Add auto steps (start_block, end_block)
-        6. Validate global dependencies
-        7. Assign order indices
-        
-        Returns:
-            List of (step, [instances], block) tuples
-            
-        Raises:
-            CycleDetectedError: Circular dependency detected
-            DependencyError: Required tag not found or ordering violation
         """
-        # Phase 1: Get ordered block names
+        # get ordered list of unique block names
         ordered_block_names = self._get_ordered_block_names()
         logger.debug(f"Ordered block names: {ordered_block_names}")
         
-        # Phase 2: Group steps by block
+        # group steps by block and instance
         block_steps_map = self._group_steps_by_block()
         
-        # Phase 3: Build tag registry
+        # build global tag registry
         tag_producers, tag_consumers = self._build_tag_registry(block_steps_map)
-        logger.debug(f"Tag producers: {dict(tag_producers)}")
-        logger.debug(f"Tag consumers: {dict(tag_consumers)}")
-        
-        # Phase 4-5: Build plan for each block
+
+        # for each block, sort steps respecting dependencies
         full_plan: PlanType = []
-        order_counter = itertools.count()
-        
         for block_name in ordered_block_names:
-            logger.debug(f"Building plan for block: {block_name}")
-            
             instance_steps = block_steps_map.get(block_name, {})
-            
-            # Sort steps within this block
             block_plan = self._sort_block_steps(
                 block_name,
                 instance_steps,
-                tag_producers,
-                order_counter
+                tag_producers
             )
-            
-            # Add auto steps
+            # add auto steps (start_block, end_block)
             block_plan_with_autos = self._add_auto_steps_to_plan(
                 block_plan,
-                block_name,
-                order_counter
+                block_name
             )
-            
             full_plan.extend(block_plan_with_autos)
         
-        # Phase 6: Validate dependencies
+        # validate global dependencies
         self._validate_global_dependencies(full_plan, tag_producers, tag_consumers)
-        
-        # Phase 7: Assign order indices (already done during construction, but ensure consistency)
-        self._assign_order_indices(full_plan)
-        
+
+        # assign order indices
+        for idx, (step, instances, block) in enumerate(full_plan, 1):
+            step.order = idx
         return full_plan
 
     def run(self, dry_run: bool = False, reset: bool = False, **kwargs) -> None:
@@ -772,7 +677,12 @@ class Runner:
         print("=== EXECUTION PLAN ".ljust(80, '='))
 
         used_blocks = set()
-
+        max_w = 0
+        max_c = 1
+        for _, instances, _ in plan:
+            max_w = max((max_w, sum((len(i.name) for i in instances))))
+            max_c = max((max_c, len(instances)))
+        max_w += max_c+5
         for step, instances, block in plan:
             if block.name not in used_blocks:
                 print()
@@ -781,12 +691,14 @@ class Runner:
 
             mode = 'S' if step.is_session_step else 'I'
 
-            dep_info = ""
+            dep_info = outputs =""
             deps = step.get_dependencies()
             if deps:
                 dep_strs = [str(dep) for dep in deps]
-                dep_info = f" [deps: {', '.join(dep_strs)}]"
-
+                dep_info = f"| IN:  {', '.join(dep_strs)} "
+            output_tags = step.get_output_tags()
+            if output_tags:
+                outputs = f"| OUT: {', '.join(output_tags)}"
             inst_names = ", ".join(i.name for i in instances)
 
             status = ''
@@ -795,7 +707,8 @@ class Runner:
 
             print(
                 f"#{step.order:03d} [{mode}] {step.name:<25} "
-                f"[{inst_names:<25}]{status}{dep_info}"
+                f"[{inst_names:<{max_w}}]{status} {dep_info}"
+                f"{outputs}" + str(step.id)
             )
 
         print()

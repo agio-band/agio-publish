@@ -16,7 +16,7 @@ from typing import Any, Union
 
 from agio.core.events import emit
 from agio_pipe.entities.version import AVersion
-from agio_pipe.publish import instance 
+from agio_pipe.publish import instance as inst
 from agio_pipe.publish.publish_session import PublishSession
 from .block import Block
 from .exceptions import RunnerSuspendedError, StepNotFoundError
@@ -37,7 +37,7 @@ class ExecutionContext:
     def __init__(self, session: PublishSession, blocks_map: dict[str, list[Block]]):
         self._session = session
         self._blocks_map = blocks_map
-        self._instances: list[instance.PublishInstance] | None = None
+        self._instances: list[inst.PublishInstance] | None = None
         self._step: Step | None = None
         self._block: Block | None = None
         self.session.data.setdefault('publish_state', defaultdict(dict))
@@ -52,7 +52,7 @@ class ExecutionContext:
 
     def __call__(
             self,
-            instances: list[instance.PublishInstance],
+            instances: list[inst.PublishInstance],
             block: Block,
             step: Step
     ) -> ExecutionContext:
@@ -106,11 +106,11 @@ class ExecutionContext:
         return self._step
 
     @property
-    def instances(self) -> list[instance.PublishInstance]:
+    def instances(self) -> list[inst.PublishInstance]:
         return self._instances
 
     @property
-    def current_instance(self) -> instance.PublishInstance:
+    def current_instance(self) -> inst.PublishInstance:
         if self.current_step.is_session_step:
             raise ValueError(
                 "Current step is a session step, there is no single current instance. "
@@ -221,31 +221,33 @@ class ExecutionContext:
 
     def get_instance_output(
             self,
-            instance: instance.PublishInstance = None,
-            step: Step = None,
+            instance: inst.PublishInstance = None,
+            # step: Step = None,
             tags: list[str] = None
     ) -> list[Path] | None:
         """
         Get output files for an instance. Latest, by step or by tag.
         """
-        if step and tags:
-            raise ValueError("Cannot specify both 'step' and 'tag' arguments. Use one or the other.")
+        # if step and tags:
+        #     raise ValueError("Cannot specify both 'step' and 'tag' arguments. Use one or the other.")
 
-        instance = instance or self.current_instance
+        # instance = instance or self.current_instance
 
-        for inst in self._instances:
-            if inst.id == instance.id:
-                output_list = inst.get_value('_outputs', ())
-                for item in reversed(output_list):
-                    step_match = (step and item['step_id'] == step.id) or step is None
-                    tag_match = (tag and tag in (item.get('tags') or ())) or tag is None
-                    if step_match and tag_match:
-                        return item
-        raise StepNotFoundError
+        for inst_ in self._instances:
+            if instance and inst_.id != instance.id:
+                continue
+            output_list = inst_.get_value('_outputs', ())
+            for item in reversed(output_list):
+                if set(tags).intersection(item.get('tags', [])):
+                # # step_match = (step and item['step_id'] == step.id) or step is None
+                # tag_match = (tags and tag in (item.get('tags') or ())) or tags is None
+                # if step_match and tag_match:
+                    return item
+        raise StepNotFoundError(f'Cant found output with tags {tags}')
 
     def get_instance_result(
             self,
-            instance: instance.PublishInstance = None
+            instance: inst.PublishInstance = None
     ) -> AVersion:
         instance = instance or self.current_instance
         return instance.get_results()
@@ -260,7 +262,7 @@ class ExecutionContext:
         return result
 
 
-    def _get_instance_block(self, instance: instance.PublishInstance, block_name: str = None) -> Block | None:
+    def _get_instance_block(self, instance: inst.PublishInstance, block_name: str = None) -> Block | None:
         """
         Get the block for a specific instance.
 
@@ -283,7 +285,7 @@ class ExecutionContext:
 
     def get_instance_options(
             self,
-            instance: instance.PublishInstance,
+            instance: inst.PublishInstance,
             step_name: str,
             block_name: str = None
     ) -> dict | None:
@@ -325,7 +327,7 @@ class ExecutionContext:
     def get_all_instance_options(
             self,
             step_name: str
-    ) -> dict[instance.PublishInstance, dict]:
+    ) -> dict[inst.PublishInstance, dict]:
         """
         Get options for a specific step from all instances.
 
