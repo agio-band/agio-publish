@@ -102,7 +102,7 @@ class Block:
                 step_type = StepType.SESSION
             else:
                 step_type = StepType.INSTANCE
-            step = Step(**value, step_type=step_type)
+            step = Step(name=step_name, step_type=step_type, **value)
             return step
         else:
             raise TypeError(f"Step {value} is not a Step or dict")

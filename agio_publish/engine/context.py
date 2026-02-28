@@ -223,12 +223,12 @@ class ExecutionContext:
             self,
             instance: PublishInstance = None,
             step: Step = None,
-            tag: str = None
+            tags: list[str] = None
     ) -> list[Path] | None:
         """
         Get output files for an instance. Latest, by step or by tag.
         """
-        if step and tag:
+        if step and tags:
             raise ValueError("Cannot specify both 'step' and 'tag' arguments. Use one or the other.")
 
         instance = instance or self.current_instance
@@ -242,42 +242,6 @@ class ExecutionContext:
                     if step_match and tag_match:
                         return item
         raise StepNotFoundError
-
-    # def get_outputs_by_instance_and_label(
-    #         self,
-    #         instance_name: str,
-    #         label: str
-    # ) -> list[Path] | None:
-    #     """
-    #     Get output files from a specific instance by label.
-    #
-    #     This is useful for steps that need to access outputs from another
-    #     instance based on a label (e.g., thumbnail depending on review's
-    #     review_raw_images label).
-    #
-    #     Args:
-    #         instance_name: Name of the instance to get outputs from
-    #         label: Label to search for in the instance's outputs
-    #
-    #     Returns:
-    #         List of Path objects for the output files, or None if not found
-    #     """
-    #     # Find the instance by name (case-insensitive)
-    #     target_instance = None
-    #     for inst in self.session.iter_instances():
-    #         if inst.name.lower() == instance_name.lower():
-    #             target_instance = inst
-    #             break
-    #
-    #     if not target_instance:
-    #         return None
-    #
-    #     output_list = target_instance.get_value('_outputs', [])
-    #     for item in reversed(output_list):
-    #         if label in item.get('labels', []):
-    #             return item['data']
-    #
-    #     return None
 
     def get_instance_result(
             self,
@@ -420,13 +384,25 @@ class ExecutionContext:
         self.step_state[step.key].update({'status': StepStatus.RUNNING})
         emit('pipe.publish.step_status_changed', {'context': self})
 
+    def _get_step_key(self, step: Step) -> str:
+        """Get a unique key for a step that doesn't require order to be set."""
+        # Use step.id as the primary key since it's unique
+        # Check if order is explicitly set (not None and > 0)
+        if step.order is not None and step.order > 0:
+            try:
+                return step.key
+            except ValueError:
+                pass
+        # Fallback to id-based key
+        return f"step:{step.id}"
+
     def get_step_status(self, step: Step) -> StepStatus:
         """Get the status of a step."""
-        return self.step_state[step.key].get('status', StepStatus.PENDING)
+        return self.step_state[self._get_step_key(step)].get('status', StepStatus.PENDING)
 
     def is_step_success(self, step: Step) -> bool:
         """Check if a step completed successfully."""
-        return self.step_state[step.key].get('status') == StepStatus.SUCCESS
+        return self.step_state[self._get_step_key(step)].get('status') == StepStatus.SUCCESS
 
     def reset(self) -> None:
         """Reset step statuses (for re-running)."""

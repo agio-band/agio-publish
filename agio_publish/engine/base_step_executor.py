@@ -111,7 +111,7 @@ class InstanceStepBase(BaseStepExecutor):
     """
     Base class for instance steps (executed per instance).
     """
-    _is_session_step: bool = False
+    _is_session_step = False
 
     def _get_local_path(self) -> Path:
         """Get the base path for this step's temp/output directories."""
@@ -145,15 +145,17 @@ class InstanceStepBase(BaseStepExecutor):
 
     @property
     def output_tags(self):
-        return self._kwargs.get('output_tags')
+        out = self._kwargs.get('outputs')
+        return [x['tag'] for x in out]
 
     @property
-    def input_tag(self):
-        return self._kwargs.get('input_tag')
+    def input_tags(self):
+        inp = self._kwargs.get('inputs')
+        return [x['tag'] for x in inp]
 
     def get_inputs(self) -> list:
         """Get outputs from previous steps for the current instance."""
-        return self.context.get_instance_output(self.context.current_instance, tag=self.input_tag)
+        return self.context.get_instance_output(self.context.current_instance, tags=self.input_tags)
 
     def get_instance_sources(self):
         return self.context.current_instance.sources
@@ -163,7 +165,7 @@ class SessionStepBase(BaseStepExecutor):
     """
     Base class for session steps (executed once for all instances).
     """
-    _is_session_step: bool = True
+    _is_session_step = True
 
     def get_inputs(self) -> list:
         output_list = []

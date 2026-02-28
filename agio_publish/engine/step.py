@@ -97,6 +97,24 @@ class Step:
             raise ValueError('Order is not applied yet')
         return f"{self.order}:{self.id}"
 
+    @property
+    def inputs(self) -> list[dict]:
+        """Get input tag dependencies: [{tag: 'name'}, ...]"""
+        return self._kwargs.get('inputs', [])
+
+    @property
+    def outputs(self) -> list[dict]:
+        """Get output tags: [{tag: 'name'}, ...]"""
+        return self._kwargs.get('outputs', [])
+
+    def get_dependencies(self) -> list[str]:
+        """Get list of input tag names this step depends on."""
+        return [inp['tag'] for inp in self.inputs if 'tag' in inp]
+
+    def get_output_tags(self) -> list[str]:
+        """Get list of output tag names this step produces."""
+        return [out['tag'] for out in self.outputs if 'tag' in out]
+
     @classmethod
     def for_class(
             cls,
