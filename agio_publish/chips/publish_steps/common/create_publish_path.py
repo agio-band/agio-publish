@@ -18,13 +18,12 @@ class CreatePublishPathStep(InstanceStepBase):
         if not solving_options:
             raise PublishProcessingError('Publish template name not specified in step options')
         path_templates = self.get_templates()
-        inputs = self.get_inputs()
+        inputs = self.get_inputs()[0].data
         if not inputs:
             raise PublishProcessingError('No input files specified')
         # main context dict for solve templates
         ctx = {
-            **self.context.session_data,
-            **self.context.current_instance_data,
+            **self.context.collect_context(),
             **self.options,
         }
         solver = template_solver.TemplateSolver(path_templates)

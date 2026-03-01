@@ -508,8 +508,11 @@ class Runner:
                         step_impl.rollback(self.ctx)
                         raise
             else:
+                all_instances = list(self.session.iter_instances())
                 for inst in instances:
-                    with self.ctx([inst], block, step):
+                    with self.ctx(all_instances, block, step):
+                        # Temporarily set current_instance for this iteration
+                        self.ctx._current_instance = inst
                         step_impl = step.get_execution_class()
                         try:
                             step_impl.execute_with_context(self.ctx, **kwargs)

@@ -7,9 +7,14 @@ from agio.core.entities.profile import AProfile
 
 
 def collect_user_info():
+    profile = AProfile.current()
     user_info = {
+        'id': profile.id,
         'name': getpass.getuser(),
-        'agio_profile': AProfile.current().to_dict(),
+        'email': profile.email,
+        'first_name': profile.first_name,
+        'last_name': profile.last_name,
+        'language': profile.language,
         'home_path': Path.home().as_posix()
     }
     return user_info

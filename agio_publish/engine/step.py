@@ -5,6 +5,8 @@ from enum import StrEnum
 from functools import cached_property
 from typing import TYPE_CHECKING
 
+from requests import options
+
 if TYPE_CHECKING:
     from .base_step_executor import BaseStepExecutor
 
@@ -74,7 +76,7 @@ class Step:
         return BaseStepExecutor.get_by_name(self.name)
 
     def get_execution_class(self) -> BaseStepExecutor:
-        return self.executor_class(optopns=self.options, **self._kwargs)
+        return self.executor_class(options=self.options, **self._kwargs)
 
     @property
     def key(self) -> str:

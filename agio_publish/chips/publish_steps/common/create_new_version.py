@@ -5,6 +5,7 @@ from agio.core.events import emit
 from agio_pipe.entities.version import AVersion
 from agio_pipe.publish.instance import PublishInstance
 from agio_publish.engine.base_step_executor import SessionStepBase
+from agio_publish.engine.exceptions import PublishProcessingError
 from agio_publish.lib.create_version import create_product_version
 
 logger = logging.getLogger(__name__)
@@ -16,8 +17,12 @@ class CreateVersions(SessionStepBase):
 
     def execute(self, **kwargs) -> None:
         created: list[tuple[AVersion, PublishInstance]] = []
+        for instance in self.context.instances:
+            if not instance.get_value('product_outputs'):
+                raise PublishProcessingError(f'Instance has no product outputs {instance}')
         try:
             for instance in self.context.instances:
+
                 version, files = create_product_version(
                     product_id=instance.product.id,
                     task_id=instance.task.id,

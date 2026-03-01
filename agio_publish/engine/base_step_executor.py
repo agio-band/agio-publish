@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, TYPE_CHECKING
 from uuid import uuid4
 from agio.core.chips import chips_hub
+from .utils import StepOutput
 
 if TYPE_CHECKING:
     from .context import ExecutionContext
@@ -138,7 +139,7 @@ class InstanceStepBase(BaseStepExecutor):
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def set_output(self, data: list|str, append=False):
+    def set_output(self, data: list|str|Path, append=False):
         if isinstance(data, str):
             data = [data]
         return self.context.set_step_output(data, append=append, tags=self.output_tags)
@@ -153,11 +154,14 @@ class InstanceStepBase(BaseStepExecutor):
         inp = self._kwargs.get('inputs', {})
         return [x['tag'] for x in inp]
 
-    def get_inputs(self, current_instance: bool = False) -> list:
-        """Get outputs from previous steps for the current instance."""
+    def get_inputs(self, current_instance: bool = False, get_all: bool = False) -> list[StepOutput]:
+        """
+        Get outputs from previous steps.
+        
+        """
         return self.context.get_instance_output(
-            self.context.current_instance if current_instance else None,
-            tags=self.input_tags
+            self.context.current_instance if (current_instance or not bool(self.input_tags)) else None,
+            tags=self.input_tags, get_all=get_all
         )
 
     def get_instance_sources(self):
