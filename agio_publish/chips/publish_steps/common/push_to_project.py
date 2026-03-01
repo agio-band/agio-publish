@@ -34,6 +34,5 @@ class PushToProjectStep(InstanceStepBase):
                 orig_path=src.as_posix(),
                 publish_path=dst.as_posix(),
             ))
-        print('🟢 SET INSTANCE OUTPUT', self.context.current_instance, outputs)
         self.context.set_instance_data('product_outputs', outputs)
 
