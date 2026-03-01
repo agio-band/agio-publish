@@ -171,76 +171,71 @@ class Runner:
             instance_steps: dict[str, list[Step]]
     ) -> list[PlanItem]:
         """
-        Sort steps within a block respecting dependencies and session barriers
-
-        1. identify unique session steps and their order from configs
-        2. split each instance's steps into segments by session step barriers
-        3. for each segment, perform topological sort considering tag dependencies
-        4. interleave session steps between segments in their defined order
+        Sort steps within a block respecting dependencies and session barriers.
+        
+        Key rules:
+        - Session steps act as barriers - all instance steps BEFORE a session step
+          must complete before the session step runs
+        - Session steps only include instances that have that step in their config
+        - Instance steps maintain their relative order within each instance
+        - Instances without a particular session step should not be blocked by it
         """
-
         plan = []
         instances_with_block = list(instance_steps.keys())
-        seen_session_steps = set()
-        all_session_steps = []
-        for instance_id in instances_with_block:
-            for step in instance_steps[instance_id]:
-                if step.is_session_step and step.name not in seen_session_steps:
-                    all_session_steps.append((step.name, instance_id, step))
-                    seen_session_steps.add(step.name)
-        # Use topological sort to determine order
-        session_positions = defaultdict(list)  # step_name -> list of (instance_id, position)
+
+        # Build session step order based on their positions across all instances
+        session_step_positions = defaultdict(list)  # step_name -> [(instance_id, pos)]
         for instance_id, steps in instance_steps.items():
             for pos, step in enumerate(steps):
                 if step.is_session_step:
-                    session_positions[step.name].append((instance_id, pos))
+                    session_step_positions[step.name].append((instance_id, pos))
         session_step_order = sorted(
-            [name for name, _, _ in all_session_steps],
-            key=lambda name: min(pos_ for _, pos_ in session_positions[name])
+            session_step_positions.keys(),
+            key=lambda name: min(pos for _, pos in session_step_positions[name])
         )
         session_steps_map = {}
         for instance_id, steps in instance_steps.items():
             for step in steps:
                 if step.is_session_step and step.name not in session_steps_map:
                     session_steps_map[step.name] = step
-
-        # split each instance's steps into segments by session steps
-        # segments[instance_id] = [[segment0_steps], [segment1_steps], ..., [segmentN_steps]]
+        
+        # For each instance, determine which segment each instance step belongs to
+        # segments[instance_id] = [[before_first_session], [between_1_and_2], ..., [after_last]]
         segments = defaultdict(list)
-        num_segments = len(session_step_order) + 1  # +1 for after last session step
-
+        num_segments = len(session_step_order) + 1
+        
         for instance_id, steps in instance_steps.items():
-            for _ in range(num_segments):
-                segments[instance_id].append([])
-            session_step_index = {name: idx for idx, name in enumerate(session_step_order)}
-            current_segment_index = 0
-            for step in steps:
+            segments[instance_id] = [[] for _ in range(num_segments)]
+            instance_session_steps = []
+            for pos, step in enumerate(steps):
+                if step.is_session_step and step.name in session_step_positions:
+                    instance_session_steps.append((step.name, pos))
+            for step_pos, step in enumerate(steps):
                 if step.is_session_step:
-                    if step.name in session_step_index:
-                        current_segment_index = session_step_index[step.name] + 1
+                    continue  # Skip session steps - they're handled separately
+                # Find which session step this instance step comes before
+                segment_idx = 0
+                for ss_name, ss_pos in instance_session_steps:
+                    if step_pos < ss_pos:
+                        ss_segment_idx = session_step_order.index(ss_name)
+                        segment_idx = ss_segment_idx
+                        break
                     else:
-                        current_segment_index += 1
-                else:
-                    segments[instance_id][current_segment_index].append(step)
-            instance_session_steps = [s.name for s in steps if s.is_session_step]
-            missing_session_steps = set(session_step_order) - set(instance_session_steps)
-            if missing_session_steps:
-                all_steps = []
-                for seg in segments[instance_id]:
-                    all_steps.extend(seg)
-                for i in range(len(segments[instance_id])):
-                    segments[instance_id][i] = []
-                segments[instance_id][num_segments - 1] = all_steps
+                        segment_idx = session_step_order.index(ss_name) + 1
+                segments[instance_id][segment_idx].append(step)
+        
+        # Process segments and session steps in order
+        inserted_session_steps = set()
+        
         for seg_idx in range(num_segments):
-            segment_all_steps = []
+            segment_steps = []
             for instance_id in instances_with_block:
-                if seg_idx < len(segments[instance_id]):
-                    for step in segments[instance_id][seg_idx]:
-                        segment_all_steps.append((step, instance_id))
-            if segment_all_steps:
-                sorted_segment = self._topological_sort_segment(
-                    segment_all_steps
-                )
+                for step in segments[instance_id][seg_idx]:
+                    segment_steps.append((step, instance_id))
+            
+            # Sort segment steps by dependencies and instance order
+            if segment_steps:
+                sorted_segment = self._topological_sort_segment(segment_steps)
                 for step, instance_id in sorted_segment:
                     block = None
                     for b in self._blocks_map[instance_id]:
@@ -258,25 +253,25 @@ class Runner:
                         plan.append((step, [instance], block))
             if seg_idx < len(session_step_order):
                 session_step_name = session_step_order[seg_idx]
+                if session_step_name in inserted_session_steps:
+                    continue
                 session_step = session_steps_map.get(session_step_name)
-
                 if session_step:
-                    session_step_copy = Step(
-                        name=session_step.name,
-                        step_type=session_step.step_type,
-                        options=session_step.options,
-                        **{k: v for k, v in session_step._kwargs.items() if k != 'name'}
-                    )
-                    instances = [
-                        inst for inst in self.session.iter_instances()
-                        if inst.id in instances_with_block
-                    ]
-                    block = None
-                    for b in self._blocks_map[instances_with_block[0]]:
-                        if b.name == block_name:
-                            block = b
-                            break
-                    plan.append((session_step_copy, instances, block))
+                    instances_for_session = []
+                    for inst in self.session.iter_instances():
+                        if inst.id in instance_steps:
+                            for step in instance_steps[inst.id]:
+                                if step.is_session_step and step.name == session_step_name:
+                                    instances_for_session.append(inst)
+                                    break
+                    if instances_for_session:
+                        block = None
+                        for b in self._blocks_map[instances_for_session[0].id]:
+                            if b.name == block_name:
+                                block = b
+                                break
+                        plan.append((session_step, instances_for_session, block))
+                        inserted_session_steps.add(session_step_name)
         return plan
 
     def _topological_sort_segment(
@@ -296,15 +291,14 @@ class Runner:
             return f"{instance_id_}:{step_.name}:{step_.id}"
 
         graph = defaultdict(list)
-        reverse_graph = defaultdict(list)  # For finding dependents
+        reverse_graph = defaultdict(list)
         in_degree = defaultdict(int)
         key_to_step = {}
         for step, instance_id in steps_with_instances:
             key = make_key(step, instance_id)
             key_to_step[key] = (step, instance_id)
             in_degree[key] = 0
-        # build edges based on tag dependencies within this segment...
-        # collect all output tags in this segment
+        # build edges based on tag dependencies
         segment_output_tags = {}  # tag -> [(step, instance_id), ...]
         for step, instance_id in steps_with_instances:
             for tag in step.get_output_tags():
@@ -314,16 +308,13 @@ class Runner:
         # build dependency edges
         for step, instance_id in steps_with_instances:
             consumer_key = make_key(step, instance_id)
-            # check what tags this step depends on
             for tag in step.get_dependencies():
-                # find producers of this tag within the segment
                 producers = segment_output_tags.get(tag, [])
                 for prod_step, prod_instance_id in producers:
-                    # a step cannot depend on itself
                     if prod_step.id == step.id and prod_instance_id == instance_id:
                         continue
                     producer_key = make_key(prod_step, prod_instance_id)
-                    # add edge: producer -> consumer
+                    # add edge producer > consumer
                     if producer_key not in graph[consumer_key]:
                         graph[consumer_key].append(producer_key)
                         reverse_graph[producer_key].append(consumer_key)
@@ -333,7 +324,7 @@ class Runner:
             if in_degree[key] == 0:
                 queue.append(key)
         result = []
-        step_name_queues = defaultdict(list)  # step_name -> [keys]
+        step_name_queues = defaultdict(list)
         while queue:
             key = queue.popleft()
             step, instance_id = key_to_step[key]
@@ -357,19 +348,16 @@ class Runner:
                                 dep_step, dep_instance_id = key_to_step[dependent_key]
                                 step_name_queues[dep_step.name].append(dependent_key)
                         break
-            # re-sort step names to maintain order as new steps become available
+            # re-sort step names to maintain order as new steps
             ordered_step_names = sorted(step_name_queues.keys(), key=lambda n: original_order.get(n, 999))
-        
         # check for cycles
         if len(result) != len(steps_with_instances):
-            # find nodes involved in cycle
             remaining = [key for key in in_degree if in_degree[key] > 0]
             cycle_info = [key_to_step[key] for key in remaining[:5]]  # Show first 5
             raise CycleDetectedError(
                 f"Circular dependency detected in segment with {len(remaining)} steps. "
                 f"Example steps in cycle: {cycle_info}"
             )
-        
         return result
 
     def _add_auto_steps_to_plan(self, plan: list[PlanItem], block_name: str) -> list[PlanItem]:
@@ -391,7 +379,6 @@ class Runner:
         result.extend(plan)
         end_step = self._create_auto_step(edge_step.EndBlockStep)
         result.append((end_step, instances, block))
-        
         return result
 
     def _validate_global_dependencies(
@@ -399,13 +386,12 @@ class Runner:
             tag_producers: dict[str, list],
             tag_consumers: dict[str, list],
     ) -> None:
-        # map of (step_name, instance_id) -> position in plan
+        # (step_name, instance_id) -> position in plan
         step_positions = {}
         for idx, (step, instances, block) in enumerate(plan):
             for inst in instances:
                 key = (step.name, inst.id)
                 step_positions[key] = idx
-
         for tag, consumers in tag_consumers.items():
             producers = tag_producers.get(tag, [])
 
@@ -417,25 +403,21 @@ class Runner:
                         f"Step '{step.name}' in block '{block_name}' requires tag '{tag}' "
                         f"but no producer found in any instance"
                     )
-
             # check ordering: all producers must come before all consumers
             producer_positions = []
             for prod_instance_id, prod_step, prod_block in producers:
                 key = (prod_step.name, prod_instance_id)
                 if key in step_positions:
                     producer_positions.append(step_positions[key])
-
             consumer_positions = []
             for cons_instance_id, cons_step, cons_block in consumers:
                 key = (cons_step.name, cons_instance_id)
                 if key in step_positions:
                     consumer_positions.append(step_positions[key])
-
             # validate ordering
             if producer_positions and consumer_positions:
                 max_producer_pos = max(producer_positions)
                 min_consumer_pos = min(consumer_positions)
-
                 if max_producer_pos >= min_consumer_pos:
                     raise DependencyError(
                         f"Dependency violation: tag '{tag}' is consumed before it's produced. "
@@ -446,17 +428,10 @@ class Runner:
         """
         Build the complete execution plan from all instances.
         """
-        # get ordered list of unique block names
         ordered_block_names = self._get_ordered_block_names()
         logger.debug(f"Ordered block names: {ordered_block_names}")
-        
-        # group steps by block and instance
         block_steps_map = self._group_steps_by_block()
-        
-        # build global tag registry
         tag_producers, tag_consumers = self._build_tag_registry(block_steps_map)
-
-        # for each block, sort steps respecting dependencies
         full_plan: PlanType = []
         for block_name in ordered_block_names:
             instance_steps = block_steps_map.get(block_name, {})
@@ -464,17 +439,12 @@ class Runner:
                 block_name,
                 instance_steps
             )
-            # add auto steps (start_block, end_block)
             block_plan_with_autos = self._add_auto_steps_to_plan(
                 block_plan,
                 block_name
             )
             full_plan.extend(block_plan_with_autos)
-        
-        # validate global dependencies
         self._validate_global_dependencies(full_plan, tag_producers, tag_consumers)
-
-        # assign order indices
         for idx, (step, instances, block) in enumerate(full_plan, 1):
             step.order = idx
         return full_plan
