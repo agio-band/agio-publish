@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 from agio.core import chips
 from agio_publish.engine.base_step_executor import InstanceStepBase
@@ -16,6 +17,7 @@ class SaveWorkfileStep(InstanceStepBase):
         save_path = self.output_dir.joinpath('workfile.json')
         with save_path.open('w') as fp:
             fp.write('=== Example workfile ===')
+        self.context.set_session_data('original_filename', Path(src_file).name)
         self.set_output(save_path.as_posix())
         logger.info(f'Save Workfile {src_file} ...')
 

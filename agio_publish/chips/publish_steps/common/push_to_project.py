@@ -21,12 +21,10 @@ class PushToProjectStep(InstanceStepBase):
             raise PublishProcessingError('Publish path not defined')
         outputs = []
         project: AProject = self.context.get_instance_data('project')
-        roots = project.get_roots()
-        projects_root = roots['projects']
         for solved in solved_paths:
             src = Path(solved['input_file'])
             dst = Path(solved['output_file'])
-            full_dest = Path(projects_root) / dst
+            full_dest = Path(project.company_root) / dst
             full_dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(src, full_dest)
             self.logger.info('File copied %s to %s', src.name, full_dest)

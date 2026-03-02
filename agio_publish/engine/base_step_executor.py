@@ -156,8 +156,7 @@ class InstanceStepBase(BaseStepExecutor):
 
     def get_inputs(self, current_instance: bool = False, get_all: bool = False) -> list[StepOutput]:
         """
-        Get outputs from previous steps.
-        
+        Get outputs from previous steps
         """
         return self.context.get_instance_output(
             self.context.current_instance if (current_instance or not bool(self.input_tags)) else None,
@@ -174,10 +173,10 @@ class SessionStepBase(BaseStepExecutor):
     """
     _is_session_step = True
 
-    def get_inputs(self) -> list:
+    def get_inputs(self, **kwargs) -> list:
         output_list = []
         for inst in self.context.instances:
-            output = self.context.get_instance_output(inst, tag=self.input_tag)
+            output = self.context.get_instance_output(inst, **kwargs)
             if output:
-                output_list.append(output)
+                output_list.extend(output)
         return output_list
