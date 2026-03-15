@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 class EnginePlugin(PublishEngineBasePlugin):
     name = 'agio_publish_engine'
+    open_ui_function = 'agio_publish.ui.show_dialog'
 
     def execute(self, session: PublishSession, **options):
         r = runner.Runner(session)
