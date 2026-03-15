@@ -4,9 +4,9 @@ from agio.core import chips
 from agio.core.events import emit
 from agio_pipe.entities.version import AVersion
 from agio_pipe.publish.instance import PublishInstance
+from agio_pipe.publish.tools.create_version import create_product_version
 from agio_publish.engine.base_step_executor import SessionStepBase
 from agio_publish.engine.exceptions import PublishProcessingError
-from agio_publish.lib.create_version import create_product_version
 
 logger = logging.getLogger(__name__)
 

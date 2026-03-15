@@ -4,7 +4,7 @@ import logging
 from typing import TYPE_CHECKING
 from weakref import ref
 
-from agio.tools import app
+from agio.apps import app
 from .base_step_executor import BaseStepExecutor
 from .exceptions import EmptyBlockError, SkipStepException
 
