@@ -13,7 +13,7 @@ urls:
   bug_tracker: ""
 
 required_packages: [
-  "agio_pipe>=0.0.12"
+  "agio_pipe==0.0.12"
 ]
 
 
