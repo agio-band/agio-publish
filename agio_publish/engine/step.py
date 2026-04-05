@@ -5,8 +5,6 @@ from enum import StrEnum
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from requests import options
-
 if TYPE_CHECKING:
     from .base_step_executor import BaseStepExecutor
 

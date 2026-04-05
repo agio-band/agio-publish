@@ -11,10 +11,10 @@ import copy
 import logging
 from abc import ABC, abstractmethod
 from collections import defaultdict
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TYPE_CHECKING
 from uuid import uuid4
+
 from agio.core.chips import chips_hub
 from .utils import StepOutput
 

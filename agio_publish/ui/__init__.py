@@ -1,8 +1,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QLabel, QVBoxLayout
 
+from agio.core.entities.task import ATask
 from agio.tools import qt
-from agio_pipe.entities.task import ATask
 
 
 def show_dialog(scene_file: str = None, selected_instances: tuple[str]=None, task_id: str = None) -> None:
@@ -12,6 +12,7 @@ def show_dialog(scene_file: str = None, selected_instances: tuple[str]=None, tas
     if not task:
         raise Exception("No task specified")
     with qt.main_app():
+        # TODO use scene_file
         dialog = QDialog()
         dialog.setWindowTitle("agio Publish Dialog")
         ly = QVBoxLayout(dialog)

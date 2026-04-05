@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Union
 
 from agio.core.events import emit
-from agio_pipe.entities.version import AVersion
+from agio.core.entities.version import AVersion
 from agio_pipe.publish import instance as inst
 from agio_pipe.publish.publish_session import PublishSession
 from .block import Block

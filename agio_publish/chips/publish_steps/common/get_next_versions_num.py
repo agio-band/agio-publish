@@ -1,8 +1,7 @@
 import logging
-from collections import defaultdict
 
 from agio.core import chips
-from agio_pipe.entities.version import AVersion
+from agio.core.entities.version import AVersion
 from agio_pipe.publish.instance import PublishInstance
 from agio_publish.engine.base_step_executor import SessionStepBase
 
