@@ -6,7 +6,7 @@ from agio.core import chips
 from agio_publish.engine.base_step_executor import BaseStepExecutor, InstanceStepBase
 from agio_pipe.utils import template_solver
 from agio_publish.exceptions import PublishProcessingError
-from fnmatch import fnmatch
+from agio_pipe.utils import template_utils
 
 
 @chips.register(collection_name='publish_steps')
@@ -32,12 +32,12 @@ class CreatePublishPathStep(InstanceStepBase):
         for path in inputs:
             path: Path
             rel_path = path.relative_to(self.context.session.tempdir)
-            template = self.filter_template(rel_path, solving_options)
             path_ctx = copy.deepcopy(ctx)
             path_ctx.update(dict(
                 ext=path.suffix.strip('.'),
                 basename=path.stem
             ))
+            template = template_utils.filter_template(rel_path, solving_options, path_ctx)
             variables = template.get('variables')
             if variables:
                 path_ctx.update(variables)
@@ -53,23 +53,6 @@ class CreatePublishPathStep(InstanceStepBase):
             )
             self.logger.info('Publish path created: %s', solved_path)
         self.context.set_instance_data('solved_publish_path', solved_paths)
-
-    def filter_template(self, path: Path, template_options: list[dict]) -> dict:
-        # TODO: change filter logic for context instead file name
-        for template in template_options:
-            if 'filter' in template:
-                if fnmatch(path.name, template['filter']):
-                    return template
-                else:
-                    continue
-            elif 'regex_filter' in template:
-                if re.match(template['regex_filter'], path.name,):
-                    return template
-                else:
-                    continue
-            else:
-                return template
-        raise PublishProcessingError(f'Template name not found for file {path.name}')
 
     def get_templates(self):
         all_templates = self.settings.get('agio_pipe.publish_templates')
