@@ -1,0 +1,236 @@
+#######################################################
+#########  WORKFILE  ##################################
+#######################################################
+- name: workfile
+  # common product options for any publication engine
+  options:
+    supported_file_types:
+      - ma
+      - mb
+      - hip
+      - max
+      - nk
+    publish_path_templates:
+      - name: default
+        filter: "*"
+        variables: null
+
+  # config for agio_publish package
+  agio_publish_config:
+    blocks:
+      #######################
+      - name: collect-block
+        steps:
+          - name: collect_user_info
+          - name: collect_host_info
+          - name: collect_context_info
+          - name: get_next_versions_num
+
+      #######################
+      - name: validate-block
+        steps:
+          - name: validate_sources
+            options:
+              exact_count: 1
+
+          - name: validate_file_types
+
+          - name: validate_workfile
+            app_groups:
+              - dcc
+      #######################
+      - name: export-block
+        steps:
+          - name: save_workfile
+          - name: make_screenshot
+            outputs:
+              - tag: render_output
+            app_groups:
+              - dcc
+      #######################
+      - name: publish-block
+        steps:
+          - name: create_publish_path
+          - name: push_to_project
+          - name: create_versions
+
+      #######################
+      - name: finalize-block
+        steps:
+          - name: report
+          - name: notify
+          - name: cleanup
+
+
+#######################################################
+#########  REVIEW  ####################################
+#######################################################
+- name: review
+  options:
+    publish_path_templates:
+      - filter: '*'
+        name: "default"
+        variables:
+          base_name: 'review'
+    allowed_mimefile_types:
+      - "image/*"
+      - "video/*"
+    video_options:
+      file_format: mp4
+      codec: h264
+      fps: 25
+
+  # custom tags
+  tags:
+    - review
+
+  agio_publish_config:
+    blocks:
+      ### init ####################
+      - name: init-block
+        steps:
+          - name: ensure_ffmpeg
+
+      ### collect ####################
+      - name: collect-block
+        steps:
+          - name: collect_user_info
+          - name: collect_host_info
+          - name: collect_context_info
+          - name: get_next_versions_num
+
+      ### validate ####################
+      - name: validate-block
+        steps:
+          - name: validate_sources
+            options:
+              min_count: 1
+          - name: validate_file_types
+            app_names:
+              - standalone
+
+      ### export ####################
+      - name: export-block
+        # add import-exports from render steps for dcc
+        steps:
+          - name: merge_outputs
+            inputs:
+              - tag: render_output
+            app_groups:
+              - dcc
+
+          - name: extract_sequence
+            options:
+              file_format: "jpg"
+            outputs:
+              - tag: review_raw_images
+
+          - name: collect_sequence_data
+            inputs:
+              - tag: review_raw_images
+
+          - name: extract_frame
+            outputs:
+              - tag: raw_slate_frame
+            options:
+              position: 0
+              file_format: "jpg"
+              filename: "slate"
+
+      ### postprocess ####################
+      - name: postprocess-block
+        steps:
+          - name: frame_stamp
+            inputs:
+              - tag: review_raw_images
+            outputs:
+              - tag: review_sequence
+            options:
+              burn_in_template_name: default
+
+          - name: frame_stamp
+            inputs:
+              - tag: raw_slate_frame
+            outputs:
+              - tag: review_slate
+            options:
+              burn_in_template_name: slate
+
+          - name: merge_outputs
+            inputs:
+              - tag: review_slate
+              - tag: review_sequence
+            outputs:
+                - tag: final_sequence
+            options:
+              save_basename: "review_"
+
+          - name: build_movie
+            inputs:
+              - tag: final_sequence
+            outputs:
+                - tag: to_publish
+
+      ### publish ####################
+      - name: publish-block
+        steps:
+          - name: create_publish_path
+          - name: push_to_project
+            outputs:
+              - tag: product_outputs
+          - name: create_versions
+            inputs:
+              - tag: product_outputs
+
+      ### finalize ####################
+      - name: finalize-block
+        steps:
+          - name: report
+          - name: cleanup
+
+
+#######################################################
+#########  THUMBNAIL  #################################
+#######################################################
+- name: thumbnail
+
+  options:
+    sequence_position: 0.5
+    size:
+      width: 1280
+      height: 720
+
+  agio_publish_config:
+    blocks:
+      ### collect ####################
+      - name: collect-block
+        steps:
+          - name: collect_user_info
+          - name: collect_host_info
+          - name: collect_context_info
+          - name: get_next_versions_num
+      ### export ####################
+      - name: export-block
+        steps:
+          - name: make_thumbnail
+            inputs:
+              - tag: review_raw_images
+            options:
+              file_format: "*.jpg"
+
+      ### publish ####################
+      - name: publish-block
+        steps:
+          - name: create_publish_path
+            options:
+              publish_path_templates:
+                - name: default
+                  variables:
+                    base_name: "thumbnail"
+          - name: push_to_project
+          - name: create_versions
+
+      ### finalize ####################
+      - name: finalize-block
+        steps:
+          - name: cleanup

@@ -32,9 +32,11 @@ class Block:
             self,
             name: str,
             steps: list[Step | dict],
+            product_options: dict = None,
             instance: PublishInstance | None = None
     ):
         self.name = name
+        self.product_options = product_options
         self._instance = ref(instance)
         self.steps = []
 
@@ -78,7 +80,8 @@ class Block:
                 step_type = StepType.SESSION
             else:
                 step_type = StepType.INSTANCE
-            step = Step(name=step_name, step_type=step_type, **value)
+            options = {**self.product_options, **value.pop('options', {})}
+            step = Step(name=step_name, step_type=step_type, options=options, **value)
             return step
         else:
             raise TypeError(f"Step {value} is not a Step or dict")

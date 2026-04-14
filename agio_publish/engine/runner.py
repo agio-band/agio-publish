@@ -51,10 +51,14 @@ class Runner:
         block_map = defaultdict(list)
         for instance in self.session.iter_instances():
             instance_config = instance.product.type.get_config()
-            for block_data in instance_config['blocks']:
+            product_options = instance_config.get('options', {})
+            blocks = instance_config.get('agio_publish_config', {}).get('blocks')
+            if not blocks:
+                raise PublishProcessingError('Instance has no publication steps')
+            for block_data in blocks:
                 if not block_data.get('steps'):
                     raise PublishProcessingError(f'Empty block detected! {block_data["name"]}')
-                block = Block(**block_data, instance=instance)
+                block = Block(**block_data, product_options=product_options, instance=instance)
                 for i, step in enumerate(block.steps):
                     block_data['steps'][i]['id'] = step.id
                 block_map[instance.id].append(block)

@@ -16,14 +16,14 @@ class ValidateFileTypesStep(InstanceStepBase):
     def execute(self, **kwargs) -> None:
         src = self.get_instance_sources()
         self.logger.debug(f"Source items count: {len(src)} ({src})")
-        file_types = self.options.get("file_types", ())
+        file_types = self.options.get("supported_file_types", ())
         if file_types:
             file_types = [t.strip('.').lower() for t in file_types]
             for file in src:
                 file = Path(file)
                 if file.suffix.strip('.').lower() not in file_types:
                     raise TypeError(f"File type '{file.name}' is not supported")
-        mime_types = self.options.get("file_mimetypes", ())
+        mime_types = self.options.get("allowed_mimefile_types", ())
         if mime_types:
             for file in src:
                 file_mime_type = mimetypes.guess_type(file)[0]
