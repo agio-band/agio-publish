@@ -72,7 +72,7 @@
         name: "default"
         variables:
           base_name: 'review'
-    allowed_mimefile_types:
+    allowed_mimetypes:
       - "image/*"
       - "video/*"
     video_options:
