@@ -16,16 +16,14 @@ class ValidateFileTypesStep(InstanceStepBase):
     def execute(self, **kwargs) -> None:
         src = self.get_instance_sources()
         self.logger.debug(f"Source items count: {len(src)} ({src})")
-        file_types = self.options.get("allowed_filetypes", ())
-        if file_types:
-            file_types = [t.strip('.').lower() for t in file_types]
-            for file in src:
-                file = Path(file)
-                if file.suffix.strip('.').lower() not in file_types:
-                    raise TypeError(f"File type '{file.name}' is not supported")
         mime_types = self.options.get("allowed_mimetypes", ())
         if mime_types:
+            mime_types = {'application/octet-stream': ['.ma', '.mb', '.HIP', '.max']}
+            full_ext_list = []
+            for mimetype, ext_list in mime_types.items():
+                full_ext_list.extend(list(map(str.lower, ext_list)))
             for file in src:
                 file_mime_type = mimetypes.guess_type(file)[0]
-                if not any(fnmatch(file_mime_type, pat) for pat in mime_types):
-                    raise TypeError(f"File {file} with mimetype '{file_mime_type}' is not supported")
+                suffix = Path(file).suffix
+                if suffix not in full_ext_list:
+                    raise TypeError(f"File {file} with mimetype '{file_mime_type}' and extension {suffix} is not supported for current product")
