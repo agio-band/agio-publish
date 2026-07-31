@@ -35,7 +35,7 @@ class CreatePublishPathStep(InstanceStepBase):
             path_ctx = copy.deepcopy(ctx)
             path_ctx.update(dict(
                 ext=path.suffix.strip('.'),
-                basename=path.stem
+                original_name=path.stem
             ))
             template = template_utils.filter_template(rel_path, solving_options, path_ctx)
             variables = template.get('variables')
