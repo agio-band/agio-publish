@@ -18,7 +18,6 @@ class ValidateFileTypesStep(InstanceStepBase):
         self.logger.debug(f"Source items count: {len(src)} ({src})")
         mime_types = self.options.get("allowed_mimetypes", ())
         if mime_types:
-            mime_types = {'application/octet-stream': ['.ma', '.mb', '.HIP', '.max']}
             full_ext_list = []
             for mimetype, ext_list in mime_types.items():
                 full_ext_list.extend(list(map(str.lower, ext_list)))

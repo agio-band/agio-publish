@@ -56,5 +56,5 @@ class CreatePublishPathStep(InstanceStepBase):
 
     def get_templates(self):
         all_templates = self.settings.get('agio_pipe.publish_templates')
-        template_list = {tmpl.name: tmpl.path for tmpl in all_templates}
+        template_list = {tmpl.name: tmpl.template for tmpl in all_templates}
         return template_list
