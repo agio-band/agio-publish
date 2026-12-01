@@ -3,7 +3,7 @@ name = "agio-publish"
 version = "0.0.1"
 description = ""
 authors = [
-    { name = "paul", email = "" }
+    { name = "paul", email = "paulwinex@gmail.com" }
 ]
 license = "MIT"
 readme = "README.md"
