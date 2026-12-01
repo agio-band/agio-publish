@@ -7,13 +7,13 @@ tags:
   - publish
 
 urls:
-  source_url: ""
-  home_page: ""
-  documentation: ""
-  bug_tracker: ""
+  source_url: "https://github.com/agio-band/agio-publish.git"
+  home_page: "https://github.com/agio-band/agio-publish"
+  documentation: "https://github.com/agio-band/agio-publish"
+  bug_tracker: "https://github.com/agio-band/agio-publish/issues"
 
 required_packages: [
-  "agio_pipe==0.0.12"
+  "agio_pipe==0.0.16"
 ]
 
 
